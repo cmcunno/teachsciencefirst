@@ -60,13 +60,13 @@ export const INITIAL_REPOSITORIES: ScienceResource[] = [
     subject: 'Physics',
     category: 'Concepts',
     slug: 'magnet_lab',
-    description: 'Interactive magnetic field lines simulator: bar magnet poles attraction and repulsion, plotting compass deflection needles, and magnetic flux density visualization.',
+    description: 'Bar magnet field lines that flow from N to S, attraction and repulsion, iron filings, a plotting compass practical and Earth\'s magnetic field in 3D.',
     url: '/resources/ks3/Physics/concepts/magnet_lab/index.html',
     path: 'resources/ks3/Physics/concepts/magnet_lab/index.html',
     fileName: 'index.html',
     isLocalRepo: true,
     isFavorite: false,
-    authorNotes: 'Great for understanding north-south magnetic field geometries.'
+    authorNotes: 'Four tabs: bar magnets (with compasses, field strength and a neutral point), iron filings, plotting compass practical, and Earth. Turn on Predict first to hide the field until students have sketched it.'
   },
   {
     id: 'res-ks3-physics-concepts-solar-system',

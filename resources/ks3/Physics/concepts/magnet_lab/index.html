@@ -1,32 +1,323 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Magnet Lab</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-      body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #0f172a; }
-      #root { width: 100%; height: 100%; }
-      canvas { outline: none; }
-    </style>
-
-  <script type="importmap">
-{
-  "imports": {
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "@react-three/fiber": "https://aistudiocdn.com/@react-three/fiber@^9.4.2",
-    "three": "https://aistudiocdn.com/three@^0.181.2",
-    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.555.0",
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "@react-three/drei": "https://aistudiocdn.com/@react-three/drei@^10.7.7"
-  }
-}
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnet Lab</title>
+<meta name="description" content="KS3 magnets: field lines, iron filings, plotting compasses and Earth's magnetic field.">
+<script>
+  // Use the same light/dark choice as the Teach Science First portal.
+  try {
+    var t = localStorage.getItem('tsf_theme');
+    if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark');
+    }
+  } catch (e) {}
 </script>
-  <script type="module" crossorigin src="./assets/index-Br-orIBi.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --page: #f6f5f1; --surface: #ffffff; --sunken: #efede7; --ink: #1c2430; --muted: #545e6c; --faint: #848c98;
+  --line: #e2dfd7; --line-strong: #cfcbc1; --accent: #0e6a70; --accent-hover: #0a5559; --accent-ink: #ffffff; --accent-soft: #e0efee;
+  --good: #2b8048; --good-soft: #e4f2e8; --bad: #b42318; --bad-soft: #fdecea;
+  /* Magnet poles: the classroom convention, red N and blue S */
+  --north: #d23c3c; --south: #2f62c8;
+  /* 3D scene */
+  --table: #fbfaf7; --table-grid: #ebe8e0; --field: #0e6a70; --filing: #3a3f47;
+  --ocean: #c5dde8; --land: #e4dbbd; --land-edge: #b3a679;
+  --sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Fraunces', Georgia, serif;
+  color-scheme: light;
+}
+:root.dark {
+  --page: #12161c; --surface: #1a1f27; --sunken: #151a21; --ink: #e7e9ed; --muted: #a6aebb; --faint: #78818e;
+  --line: #2a313c; --line-strong: #3a4250; --accent: #5ab8b6; --accent-hover: #74c9c7; --accent-ink: #0b1416; --accent-soft: #1b3233;
+  --good: #64c486; --good-soft: #1b2d22; --bad: #f28b82; --bad-soft: #3a1e1c;
+  --north: #e5534b; --south: #5b8def;
+  --table: #161b22; --table-grid: #232a34; --field: #5ab8b6; --filing: #c9ced6;
+  --ocean: #1f3a4d; --land: #4a5640; --land-edge: #6f7d5c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+
+.app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+
+/* Header */
+header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--page); flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 10px; margin-right: 8px; }
+.brand h1 { font: 600 22px/1.2 var(--display); margin: 0; letter-spacing: -0.01em; }
+.brand span { font-size: 13px; color: var(--faint); }
+.tabs { display: inline-flex; padding: 4px; background: var(--sunken); border-radius: 12px; gap: 2px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { border: 0; background: none; padding: 7px 14px; border-radius: 9px; color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.head-actions { margin-left: auto; display: flex; gap: 4px; }
+.icon-btn { border: 0; background: none; padding: 8px; border-radius: 8px; color: var(--muted); cursor: pointer; display: inline-flex; }
+.icon-btn:hover { background: var(--sunken); color: var(--ink); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Main split */
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--table); }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.label { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 600; white-space: nowrap; padding: 3px 9px; border-radius: 999px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.label.n { color: #fff; background: var(--north); border-color: transparent; }
+.label.s { color: #fff; background: var(--south); border-color: transparent; }
+.label.plain { background: transparent; border: 0; box-shadow: none; color: var(--muted); font-weight: 600; }
+.label.x { background: var(--ink); color: var(--page); border-color: transparent; }
+
+.hint { position: absolute; left: 16px; bottom: 16px; right: 16px; display: flex; justify-content: flex-start; pointer-events: none; }
+.hint span { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 14px; color: var(--muted); box-shadow: 0 2px 8px rgba(0,0,0,.06); max-width: 560px; }
+[hidden] { display: none !important; }
+.predict { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.predict > div { pointer-events: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; max-width: 360px; text-align: center; box-shadow: 0 10px 30px -12px rgba(0,0,0,.25); }
+.predict h3 { margin: 0 0 6px; font: 600 19px/1.3 var(--display); }
+.predict p { margin: 0 0 14px; color: var(--muted); }
+
+/* Side panel */
+aside { border-left: 1px solid var(--line); background: var(--page); overflow-y: auto; padding: 18px 18px 28px; display: flex; flex-direction: column; gap: 18px; }
+.panel { display: none; flex-direction: column; gap: 18px; }
+.panel.on { display: flex; }
+section h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; background: var(--sunken); border-radius: 10px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 7px 8px; border-radius: 8px; color: var(--muted); font-weight: 500; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row small { display: block; color: var(--faint); font-size: 12.5px; line-height: 1.3; }
+.switch { flex: none; width: 40px; height: 24px; border-radius: 12px; border: 0; background: var(--line-strong); position: relative; cursor: pointer; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { left: 19px; }
+.btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); padding: 8px 12px; border-radius: 9px; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn:hover { border-color: var(--faint); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btns .btn { flex: 1 1 auto; }
+.magnet-card { display: flex; flex-direction: column; gap: 8px; }
+.magnet-card + .magnet-card { margin-top: 10px; }
+.magnet-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.swatch { width: 26px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--south) 50%, var(--north) 50%); }
+.magnet-head .btns { margin-left: auto; flex-wrap: nowrap; }
+.magnet-head .btn { padding: 5px 9px; font-size: 13px; }
+.slider { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.notice { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+.notice b { color: var(--ink); }
+.notice ul { margin: 6px 0 0; padding-left: 18px; }
+.notice li + li { margin-top: 4px; }
+.steps { margin: 0; padding-left: 20px; font-size: 14.5px; }
+.steps li + li { margin-top: 4px; }
+.count { font-size: 13px; color: var(--faint); }
+
+/* Quiz */
+.q { font-size: 14.5px; }
+.q + .q { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.q p { margin: 0 0 8px; font-weight: 600; }
+.q .opts { display: flex; flex-direction: column; gap: 6px; }
+.q .opts button { text-align: left; border: 1px solid var(--line); background: var(--page); padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.q .opts button:hover:not(:disabled) { border-color: var(--line-strong); }
+.q .opts button.right { background: var(--good-soft); border-color: var(--good); }
+.q .opts button.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.q .fb { margin-top: 6px; font-size: 13.5px; color: var(--muted); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  .app { height: auto; min-height: 100%; }
+  main { grid-template-columns: 1fr; }
+  .stage { height: 62vh; min-height: 340px; }
+  aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  header { padding: 10px 16px; }
+  .brand span { display: none; }
+  .tabs { order: 3; width: 100%; }
+  .tab { flex: 1 0 auto; padding: 7px 9px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
 </head>
-  <body>
-    <div id="root"></div>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><h1>Magnet Lab</h1><span>KS3 Physics · Magnets and magnetic fields</span></div>
+    <nav class="tabs" role="tablist" aria-label="Activity">
+      <button class="tab" role="tab" data-tab="bar" aria-selected="true">Bar magnets</button>
+      <button class="tab" role="tab" data-tab="filings" aria-selected="false">Iron filings</button>
+      <button class="tab" role="tab" data-tab="plot" aria-selected="false">Plotting compass</button>
+      <button class="tab" role="tab" data-tab="earth" aria-selected="false">Earth</button>
+    </nav>
+    <div class="head-actions">
+      <button class="icon-btn" id="themeBtn" aria-label="Switch light or dark mode" title="Light or dark mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button class="icon-btn" id="fullBtn" aria-label="Full screen" title="Full screen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage" id="stage">
+      <canvas id="cv" tabindex="0" aria-label="Magnet simulation. Drag the magnets to move them."></canvas>
+      <div class="labels" id="labels"></div>
+      <div class="predict" id="predict" hidden>
+        <div>
+          <h3>Predict first</h3>
+          <p>Sketch the field you expect around these magnets. Then reveal it and compare.</p>
+          <button class="btn primary" id="revealBtn">Reveal the field</button>
+        </div>
+      </div>
+      <div class="hint"><span id="hint"></span></div>
+    </div>
+
+    <aside>
+      <!-- BAR MAGNETS -->
+      <div class="panel on" data-panel="bar">
+        <section>
+          <h2>Set-up</h2>
+          <div class="seg" data-group="setup">
+            <button data-setup="1" aria-pressed="true">One magnet</button>
+            <button data-setup="2" aria-pressed="false">Two magnets</button>
+          </div>
+          <div class="btns preset2" style="margin-top:8px">
+            <button class="btn" data-preset="attract">N to S</button>
+            <button class="btn" data-preset="repel">N to N</button>
+            <button class="btn" data-preset="side">Side by side</button>
+          </div>
+        </section>
+        <section>
+          <h2>View</h2>
+          <div class="seg" data-group="view">
+            <button data-view="top" aria-pressed="true">From above</button>
+            <button data-view="3d" aria-pressed="false">3D</button>
+          </div>
+        </section>
+        <section>
+          <h2>Show</h2>
+          <div class="card">
+            <div class="row"><span>Field lines</span><button class="switch" role="switch" data-opt="lines" aria-checked="true" aria-label="Field lines"></button></div>
+            <div class="row"><span>Moving arrows<small>Shows the direction, N to S</small></span><button class="switch" role="switch" data-opt="flow" aria-checked="true" aria-label="Moving arrows along field lines"></button></div>
+            <div class="row"><span>Compasses</span><button class="switch" role="switch" data-opt="compasses" aria-checked="false" aria-label="Compasses"></button></div>
+            <div class="row"><span>Field strength<small>Darker means stronger</small></span><button class="switch" role="switch" data-opt="shade" aria-checked="false" aria-label="Field strength shading"></button></div>
+            <div class="row move-row"><span>Magnets can move<small>Let go and watch them attract or repel</small></span><button class="switch" role="switch" data-opt="physics" aria-checked="false" aria-label="Magnets can move"></button></div>
+            <div class="row"><span>Predict first<small>Hide the field until you reveal it</small></span><button class="switch" role="switch" data-opt="predict" aria-checked="false" aria-label="Predict first"></button></div>
+          </div>
+        </section>
+        <section>
+          <h2>Magnets</h2>
+          <div class="card magnets"></div>
+        </section>
+        <section><h2>What to notice</h2><div class="notice" data-notice></div></section>
+        <section><h2>Quick questions</h2><div class="card" data-quiz="bar"></div></section>
+      </div>
+
+      <!-- IRON FILINGS -->
+      <div class="panel" data-panel="filings">
+        <section>
+          <h2>Set-up</h2>
+          <div class="seg" data-group="setup">
+            <button data-setup="1" aria-pressed="true">One magnet</button>
+            <button data-setup="2" aria-pressed="false">Two magnets</button>
+          </div>
+          <div class="btns preset2" style="margin-top:8px">
+            <button class="btn" data-preset="attract">N to S</button>
+            <button class="btn" data-preset="repel">N to N</button>
+            <button class="btn" data-preset="side">Side by side</button>
+          </div>
+        </section>
+        <section>
+          <h2>Experiment</h2>
+          <div class="btns">
+            <button class="btn" id="sprinkleBtn">Sprinkle filings</button>
+            <button class="btn primary" id="tapBtn">Tap the paper</button>
+          </div>
+          <div class="card" style="margin-top:10px">
+            <div class="row"><span>Field lines on top</span><button class="switch" role="switch" data-opt="filingLines" aria-checked="false" aria-label="Field lines on top of filings"></button></div>
+          </div>
+        </section>
+        <section><h2>What to notice</h2><div class="notice" data-notice></div></section>
+        <section><h2>Quick questions</h2><div class="card" data-quiz="filings"></div></section>
+      </div>
+
+      <!-- PLOTTING COMPASS -->
+      <div class="panel" data-panel="plot">
+        <section>
+          <h2>Method</h2>
+          <div class="card">
+            <ol class="steps">
+              <li>Put the compass near the N pole.</li>
+              <li><b>Mark a dot</b> where the needle's red tip points.</li>
+              <li><b>Move the compass</b> so its tail sits on that dot.</li>
+              <li>Repeat until you reach the S pole, then <b>join the dots</b>.</li>
+            </ol>
+          </div>
+        </section>
+        <section>
+          <h2>Plot</h2>
+          <div class="btns">
+            <button class="btn primary" id="dotBtn">Mark dot</button>
+            <button class="btn" id="stepBtn">Move compass to dot</button>
+          </div>
+          <div class="btns" style="margin-top:8px">
+            <button class="btn" id="newLineBtn">Start a new line</button>
+            <button class="btn" id="clearDotsBtn">Clear</button>
+          </div>
+          <p class="count" id="dotCount" style="margin:8px 0 0">No dots yet. Tip: tap the compass or press Space to mark a dot.</p>
+          <div class="card" style="margin-top:10px">
+            <div class="row"><span>Join the dots</span><button class="switch" role="switch" data-opt="joinDots" aria-checked="true" aria-label="Join the dots"></button></div>
+            <div class="row"><span>Show the real field line<small>Check how close your plot is</small></span><button class="switch" role="switch" data-opt="realLine" aria-checked="false" aria-label="Show the real field line"></button></div>
+          </div>
+        </section>
+        <section><h2>What to notice</h2><div class="notice" data-notice></div></section>
+        <section><h2>Quick questions</h2><div class="card" data-quiz="plot"></div></section>
+      </div>
+
+      <!-- EARTH -->
+      <div class="panel" data-panel="earth">
+        <section>
+          <h2>Show</h2>
+          <div class="card">
+            <div class="row"><span>See inside the Earth<small>Shows the "bar magnet" model</small></span><button class="switch" role="switch" data-opt="xray" aria-checked="false" aria-label="See inside the Earth"></button></div>
+            <div class="row"><span>Field lines</span><button class="switch" role="switch" data-opt="earthLines" aria-checked="true" aria-label="Earth's field lines"></button></div>
+            <div class="row"><span>Compasses around Earth</span><button class="switch" role="switch" data-opt="earthCompasses" aria-checked="false" aria-label="Compasses around Earth"></button></div>
+            <div class="row"><span>Spin the Earth</span><button class="switch" role="switch" data-opt="spin" aria-checked="false" aria-label="Spin the Earth"></button></div>
+          </div>
+        </section>
+        <section>
+          <h2>Take a compass to…</h2>
+          <div class="btns">
+            <button class="btn" data-place="london">London</button>
+            <button class="btn" data-place="equator">The Equator</button>
+            <button class="btn" data-place="arctic">The Arctic</button>
+            <button class="btn" data-place="antarctica">Antarctica</button>
+          </div>
+          <p class="count" style="margin:8px 0 0">Or drag the compass anywhere on the globe.</p>
+        </section>
+        <section><h2>What to notice</h2><div class="notice" data-notice></div></section>
+        <section><h2>Quick questions</h2><div class="card" data-quiz="earth"></div></section>
+      </div>
+    </aside>
+  </main>
+</div>
+<script type="module" src="./app.js"></script>
 </body>
 </html>
