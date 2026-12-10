@@ -318,6 +318,22 @@ export const INITIAL_REPOSITORIES: ScienceResource[] = [
     authorNotes: 'A-level only (3.6.3). Leave "Pause after each step" on and use the speed slider (0.1× to 3×) to slow the animation down. Use the ⤢ button to expand any panel to full screen; a floating control bar appears so you can keep stepping through. The Muscle structure tab covers antagonistic pairs, labelled whole-muscle and fibre diagrams, the myofibril banding pattern and a simulated AT d slide.'
   },
   {
+    id: 'res-ks5-biology-concepts-blood-vessels',
+    title: 'Blood Vessels & Tissue Fluid',
+    keyStage: 'KS5',
+    stageLevel: 'KS5 / A-Level (Ages 16-18)',
+    subject: 'Biology',
+    category: 'Concepts',
+    slug: 'blood_vessels',
+    description: 'Step-by-step animations of arteries, arterioles, capillaries and veins in 3D, how elastic and muscle layers even out blood pressure, why blood slows in capillary beds, and how tissue fluid forms and returns, with sliders to change blood and tissue fluid.',
+    url: '/resources/ks5/Biology/concepts/blood_vessels/index.html',
+    path: 'resources/ks5/Biology/concepts/blood_vessels/index.html',
+    fileName: 'index.html',
+    isLocalRepo: true,
+    isFavorite: false,
+    authorNotes: 'A-level mass transport in animals. Four tabs, each a short guided sequence (Next / Back or the arrow keys) ending in an Explore step. Use Focus to open the animation on its own over the page, ¼× and ½× to slow events down, and P to pause. The Tissue fluid tab has presets for high blood pressure, low plasma protein, leaky capillaries and a blocked lymph vessel.'
+  },
+  {
     id: 'res-ks5-biology-concepts-tissue-fluid',
     title: 'Professional Microcirculation Simulator',
     keyStage: 'KS5',

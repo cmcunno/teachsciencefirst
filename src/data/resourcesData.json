@@ -247,6 +247,19 @@
     "fileName": "index.html"
   },
   {
+    "id": "res-ks5-biology-concepts-blood-vessels",
+    "title": "Blood Vessels & Tissue Fluid",
+    "keyStage": "KS5",
+    "stageLevel": "KS5 / A-Level (Ages 16-18)",
+    "subject": "Biology",
+    "category": "Concepts",
+    "slug": "blood_vessels",
+    "description": "Step-by-step animations of blood vessel structure, blood pressure, capillary beds and tissue fluid formation.",
+    "url": "/resources/ks5/Biology/concepts/blood_vessels/index.html",
+    "path": "resources/ks5/Biology/concepts/blood_vessels/index.html",
+    "fileName": "index.html"
+  },
+  {
     "id": "res-ks5-biology-concepts-tissue-fluid",
     "title": "Professional Microcirculation Simulator",
     "keyStage": "KS5",
