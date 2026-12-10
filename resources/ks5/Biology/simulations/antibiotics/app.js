@@ -158,7 +158,7 @@ function paintPlate(g, P) {
     [0, 1].forEach(pass => {
       const u = clamp(P.streak - pass, 0, 1); if (u <= 0) return;
       g.beginPath();
-      streakPath(u).forEach(([x, y], i) => { const [X, Y] = pass ? [-y, x] : [x, y]; i ? g.lineTo(mm(X), mm(Y)) : g.moveTo(mm(X), mm(Y)); });
+      streakPath(u).forEach(([x, y], i) => { const [X, Y] = pass ? [y, -x] : [x, y]; i ? g.lineTo(mm(X), mm(Y)) : g.moveTo(mm(X), mm(Y)); });
       g.stroke();
     });
     g.restore();
@@ -932,6 +932,7 @@ function drawRuler(V) {
   for (let i = 0; i <= RL; i++) {
     const L = i % 10 === 0 ? 6 : i % 5 === 0 ? 4.5 : 2.8;
     ctx.fillRect(i * s - lw / 2, 0, lw, L * s);
+    if (i < RL && s >= 6) ctx.fillRect((i + 0.5) * s - lw / 2, 0, lw, 1.7 * s);
     if (i % 10 === 0) { ctx.font = `700 ${clamp(3.2 * s, 9, 30)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(String(i / 10), i * s, 7.2 * s); }
   }
   ctx.font = `600 ${clamp(2.4 * s, 8, 22)}px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText('cm', (RL - 6) * s, 11.5 * s);
@@ -985,16 +986,22 @@ buildDiscJump();
 function measureReset() { MS.ruler = { ...RULER_PARK }; MS.vals = ['', '', '', '']; MS.marks = [null, null, null, null]; buildResults(); }
 const ivName = k => LAB.iv === 'type' ? ANTIBIOTICS[k].name : `${LAB.conc[k]}%`;
 const area = d => Math.PI * (d / 2) ** 2;
+const half = v => Math.round(v * 2) / 2;   // nearest 0.5 mm: the ruler's resolution
+const fmtHalf = v => half(v).toFixed(1);
 function buildResults() {
   $('#ivHead').textContent = LAB.iv === 'type' ? 'Antibiotic' : 'Conc.';
   $('#resBody').innerHTML = LETTERS.map((L, k) => `<tr><td>${L}</td><td>${ivName(k)}</td><td><input type="number" inputmode="decimal" min="0" max="90" step="0.5" data-val="${k}" value="${MS.vals[k]}" aria-label="Diameter of zone ${L} in mm"> <span class="mark" data-mark="${k}"></span></td><td data-area="${k}"></td></tr>`).join('');
-  $$('[data-val]').forEach(inp => inp.addEventListener('input', () => { MS.vals[+inp.dataset.val] = inp.value; MS.marks[+inp.dataset.val] = null; showResults(); }));
+  $$('[data-val]').forEach(inp => {
+    inp.addEventListener('input', () => { MS.vals[+inp.dataset.val] = inp.value; MS.marks[+inp.dataset.val] = null; showResults(); });
+    // snap a typed reading to the nearest 0.5 mm when the box is left
+    inp.addEventListener('change', () => { const v = parseFloat(inp.value); if (isFinite(v) && v > 0) { inp.value = MS.vals[+inp.dataset.val] = fmtHalf(v); showResults(); } });
+  });
   showResults();
 }
 function showResults() {
   LETTERS.forEach((L, k) => {
     const v = parseFloat(MS.vals[k]), a = $(`[data-area="${k}"]`), m = $(`[data-mark="${k}"]`);
-    a.textContent = isFinite(v) && v > 0 ? Math.round(area(v)) : '';
+    a.textContent = isFinite(v) && v > 0 ? area(half(v)).toFixed(1) : '';
     m.textContent = MS.marks[k] === true ? '✓' : MS.marks[k] === false ? '✗' : '';
     m.style.color = MS.marks[k] ? 'var(--good)' : 'var(--bad)';
   });
@@ -1004,22 +1011,22 @@ $('#checkBtn').addEventListener('click', () => {
   const P = measurePlate(); let right = 0, done = 0; const off = [];
   P.discs.forEach((d, k) => {
     const v = parseFloat(MS.vals[k]); if (!isFinite(v)) { MS.marks[k] = null; return; }
-    done++; MS.marks[k] = Math.abs(v - d.d) <= 1.0; if (MS.marks[k]) right++; else off.push(LETTERS[k]);
+    done++; MS.marks[k] = Math.abs(half(v) - half(d.d)) <= 0.5; if (MS.marks[k]) right++; else off.push(LETTERS[k]);
   });
   showResults();
   $('#resFb').innerHTML = !done ? 'Type a diameter for at least one disc first.'
-    : `${right} of ${done} within 1 mm of the true value.` + (off.length ? ` Check disc ${off.join(', ')} again: line the ruler up through the <b>centre of the disc</b>, from one edge of the clear zone to the other. A disc with no zone is just the disc: 6 mm.` : ' Well measured.');
+    : `${right} of ${done} within 0.5 mm (one ruler division) of the true value.` + (off.length ? ` Check disc ${off.join(', ')} again: line the ruler up through the <b>centre of the disc</b>, from one edge of the clear zone to the other. A disc with no zone is just the disc: 6 mm.` : ' Well measured.');
 });
 $('#showBtn').addEventListener('click', () => {
   const P = measurePlate();
-  MS.vals = P.discs.map(d => String(d.d)); MS.marks = [null, null, null, null];
-  buildResults(); $('#resFb').textContent = 'These are the true diameters, to 0.1 mm. A ruler can be read to the nearest 0.5 mm.';
+  MS.vals = P.discs.map(d => fmtHalf(d.d)); MS.marks = [null, null, null, null];
+  buildResults(); $('#resFb').textContent = 'These are the true diameters, rounded to the nearest 0.5 mm: the resolution of the ruler.';
 });
 function drawChart() {
   const cv = $('#chart'), r = cv.getBoundingClientRect(); if (!r.width) return;
   const dpr = Math.min(devicePixelRatio || 1, 2); cv.width = r.width * dpr; cv.height = r.height * dpr;
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
-  const pts = LETTERS.map((L, k) => ({ k, v: parseFloat(MS.vals[k]) })).filter(p => isFinite(p.v) && p.v > 0).map(p => ({ ...p, a: area(p.v) }));
+  const pts = LETTERS.map((L, k) => ({ k, v: parseFloat(MS.vals[k]) })).filter(p => isFinite(p.v) && p.v > 0).map(p => ({ ...p, a: area(half(p.v)) }));
   const b = { x: 46, y: 14, w: r.width - 60, h: r.height - 50 };
   const aMax = Math.max(200, ...pts.map(p => p.a)), step = aMax > 600 ? 200 : 100, top = Math.ceil(aMax / step) * step;
   g.font = `500 11px ${FONT}`; g.fillStyle = CSS.faint; g.strokeStyle = CSS.line; g.lineWidth = 1; g.textAlign = 'right'; g.textBaseline = 'middle';
@@ -1057,7 +1064,7 @@ TABS.measure = {
     { title: 'Keep the lid on', text: 'Turn the plate over and measure <b>through the base</b>. Do <b>not</b> open the lid. A dark background makes the edges of the zones easier to see.', view: [1, 0, 0] },
     { title: 'Line up the ruler', text: 'Drag the ruler so its edge runs <b>through the centre of the disc</b>. Put the <b>zero</b> at one edge of the clear zone.', view: [1, 0, 0], demo: true },
     { title: 'Read the diameter', text: 'Read where the <b>other edge</b> of the zone meets the ruler, to the nearest <b>0.5 mm</b>. Measure each zone twice, at right angles, and take the mean. Record it in the table.', view: [3.2, DISC_POS[3][0], DISC_POS[3][1]], demo: true },
-    { title: 'Work out the area', text: 'Area of a circle = <b>πr²</b>, where r = diameter ÷ 2. For example, a 14 mm zone has r = 7 mm, so area = 3.14 × 7² ≈ <b>154 mm²</b>. The table does this for you once you type each diameter.', view: [1, 0, 0] },
+    { title: 'Work out the area', text: 'Area of a circle = <b>πr²</b>, where r = diameter ÷ 2. For example, a 14 mm zone has r = 7 mm, so area = π × 7² = <b>153.9 mm²</b>. The table does this for you once you type each diameter.', view: [1, 0, 0] },
     { title: 'Draw a conclusion', text: 'Use the graph to describe the pattern. Explain it using what happens to the antimicrobial as it <b>diffuses</b> into the agar.', view: [1, 0, 0] },
   ],
   enter() {
