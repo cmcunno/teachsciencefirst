@@ -122,6 +122,18 @@ function lawnPattern(m) {
 }
 const tmpC = document.createElement('canvas'); tmpC.width = tmpC.height = TEX; const tmpG = tmpC.getContext('2d');
 const mm = v => TEX / 2 + v * PX;
+// zig-zag path of the loop across the plate (mm), up to fraction u of the way
+const STREAK_ROWS = 10;
+function streakPath(u) {
+  const pts = [], n = STREAK_ROWS, s = u * n;
+  for (let r = 0; r <= Math.min(n - 1, Math.floor(s)); r++) {
+    const y = -36 + 72 * r / (n - 1), w = Math.sqrt(Math.max(0, 40 * 40 - y * y)), f = r < Math.floor(s) ? 1 : s - r;
+    const x0 = r % 2 ? w : -w, x1 = r % 2 ? -w : w;
+    pts.push([x0, y], [lerp(x0, x1, f), y]);
+  }
+  return pts;
+}
+function streakPoint(u) { const p = streakPath(Math.max(0.001, u)); return p[p.length - 1]; }
 // outline of a zone: very slightly uneven, like a real one
 function zonePath(g, z, R, grow = 0) {
   g.beginPath();
@@ -132,7 +144,7 @@ function zonePath(g, z, R, grow = 0) {
   }
   g.closePath();
 }
-/* P: { lawn 0–1, discs [{x,y,d,label}], discsShown, contam, wet 0–1 (a drop), spread 0–1 (spreading), diff 0–1, hours } */
+/* P: { lawn 0–1, discs [{x,y,d,label}], discsShown, contam, streak 0–2 (loop passes), diff 0–1, hours } */
 function paintPlate(g, P) {
   g.clearRect(0, 0, TEX, TEX);
   // agar
@@ -140,14 +152,15 @@ function paintPlate(g, P) {
   ag.addColorStop(0, '#d9bc6c'); ag.addColorStop(0.9, '#d2b262'); ag.addColorStop(1, '#bf9f55');
   g.fillStyle = ag; g.fillRect(0, 0, TEX, TEX);
   const shown = P.discsShown ?? 4;
-  // the drop of culture, then the wet film as it is spread
-  if (P.wet > 0 || P.spread > 0) {
-    g.save();
-    if (P.spread > 0) {
-      g.globalAlpha = 0.35 * (1 - (P.lawn || 0));
-      g.fillStyle = '#f6e9b8'; g.beginPath(); g.moveTo(TEX / 2, TEX / 2); g.arc(TEX / 2, TEX / 2, LAWN_R * PX, -Math.PI / 2, -Math.PI / 2 + TAU * P.spread); g.closePath(); g.fill();
-    }
-    if (P.wet > 0) { g.globalAlpha = 0.6 * P.wet * (1 - P.spread); g.fillStyle = '#f7eec8'; g.beginPath(); g.arc(TEX / 2, TEX / 2, (3 + 6 * P.wet) * PX, 0, TAU); g.fill(); }
+  // streaks of culture left by the loop (two passes, the second at right angles)
+  if (P.streak > 0 && P.lawn < 0.6) {
+    g.save(); g.globalAlpha = 0.7 * (1 - P.lawn / 0.6); g.strokeStyle = '#f8edc6'; g.lineWidth = 1.3 * PX; g.lineCap = g.lineJoin = 'round';
+    [0, 1].forEach(pass => {
+      const u = clamp(P.streak - pass, 0, 1); if (u <= 0) return;
+      g.beginPath();
+      streakPath(u).forEach(([x, y], i) => { const [X, Y] = pass ? [-y, x] : [x, y]; i ? g.lineTo(mm(X), mm(Y)) : g.moveTo(mm(X), mm(Y)); });
+      g.stroke();
+    });
     g.restore();
   }
   // lawn, with the zones cut out
@@ -329,7 +342,7 @@ function makeDish() {
   return { root, flip, body, lidPivot, canvas, g: canvas.getContext('2d'), tex, tapes, seal, label, last: '' };
 }
 function updateDish(D, P) {
-  const key = JSON.stringify([P.lawn.toFixed(3), P.discsShown ?? 4, P.wet?.toFixed(2), P.spread?.toFixed(3), P.diff?.toFixed(2), P.discs.map(d => d.d + d.label), P.microbe, P.contam.length, P.contam[0]?.x]);
+  const key = JSON.stringify([P.lawn.toFixed(3), P.discsShown ?? 4, P.streak?.toFixed(3), P.diff?.toFixed(2), P.discs.map(d => d.d + d.label), P.microbe, P.contam.length, P.contam[0]?.x]);
   if (key === D.last) return; D.last = key;
   paintPlate(D.g, P); D.tex.needsUpdate = true;
 }
@@ -360,20 +373,16 @@ function makeBottle() {
   lbl.position.y = 3.6; g.add(lbl);
   return { g, cap, neck: new THREE.Vector3(0, 8.2, 0) };
 }
-/* ---------- plastic pipette ---------- */
-function makePipette() {
+/* ---------- inoculating loop: the ring is at the origin, the wire and handle run along +x ---------- */
+function makeLoop() {
   const g = new THREE.Group();
-  g.add(lathe([[0.04, 0], [0.12, 0.05], [0.2, 5.5], [0.3, 8.5], [0.5, 9.2], [0.62, 10.6], [0.5, 11.9], [0.2, 12.2], [0, 12.25]], MAT.plastic, 32));
-  const fill = cyl(0.12, 1, MAT.broth, 12); fill.position.y = 0.5; g.add(fill);
-  return { g, fill };
-}
-/* ---------- glass spreader ---------- */
-function makeSpreader() {
-  const g = new THREE.Group();
-  const path = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 15, 0), new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(0.05, 0.6, 0), new THREE.Vector3(0.6, 0.2, 0), new THREE.Vector3(1.6, 0.15, 0), new THREE.Vector3(3.6, 0.15, 0)], false, 'centripetal');
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(path, 80, 0.13, 10), new THREE.MeshStandardMaterial({ color: 0xdff0f3, transparent: true, opacity: 0.6, roughness: 0.05 })));
-  const burn = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.6, 16, 1, true), MAT.burn); burn.position.set(1.8, 1.2, 0); burn.scale.set(2.4, 1, 1); g.add(burn);
-  return { g, burn };
+  const wire = new THREE.MeshStandardMaterial({ color: 0x9a9da2, roughness: 0.35, metalness: 0.8, emissive: 0xff4a10, emissiveIntensity: 0 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 28), wire); ring.rotation.x = Math.PI / 2; g.add(ring);
+  const w = cyl(0.045, 6, wire, 8); w.rotation.z = Math.PI / 2; w.position.x = 0.28 + 3; g.add(w);
+  const handle = cyl(0.32, 8, new THREE.MeshStandardMaterial({ color: 0x2b3a55, roughness: 0.5 }), 20); handle.rotation.z = Math.PI / 2; handle.position.x = 0.28 + 6 + 4; g.add(handle);
+  const film = new THREE.Mesh(new THREE.CircleGeometry(0.25, 20), new THREE.MeshStandardMaterial({ color: 0xe9d68a, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  film.rotation.x = -Math.PI / 2; film.visible = false; g.add(film);
+  return { g, wire, film, setGlow(v) { wire.emissiveIntensity = v * 2.2; wire.color.setRGB(lerp(0.6, 1, v), lerp(0.62, 0.35, v), lerp(0.64, 0.2, v)); } };
 }
 /* ---------- forceps ---------- */
 function makeForceps() {
@@ -537,18 +546,17 @@ function fitView() {
 /* ================================================================== */
 const methodG = new THREE.Group(); scene.add(methodG);
 const M = {
-  dish: makeDish(), bunsen: makeBunsen(), bottle: makeBottle(), pip: makePipette(), spr: makeSpreader(), fc: makeForceps(),
+  dish: makeDish(), bunsen: makeBunsen(), bottle: makeBottle(), loop: makeLoop(), fc: makeForceps(),
   eth: makeBeaker(MAT.ethanol, 2.4, 6.5, 3.2), jar: makeBeaker(MAT.pink, 2.8, 8, 4.5), tile: makeTile(), cloth: makeCloth(), spray: makeSpray(),
   inc: makeIncubator(), ruler: makeRuler3D(), bag: makeBag(),
 };
-const drop = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), MAT.broth);
 const mist = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xcfe6f3, size: 0.35, transparent: true, opacity: 0.8, depthWrite: false }));
 mist.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3)); mist.frustumCulled = false;
 const HOME = {
   bunsen: [-11, 0, -4], bottle: [8, 0, -7], eth: [13, 0, -1], jar: [19, 0, -9], tile: [9, 0, 7], spray: [-21, 0, 3], cloth: [-17, 0, 7],
-  inc: [40, 0, -12], bag: [24, 0, -6], spr: [11.2, 0.4, -1.3], fc: [13.9, 0.4, -0.4],
+  inc: [40, 0, -12], bag: [24, 0, -6], fc: [13.9, 0.4, -0.4], loop: [-2, 9, 8],
 };
-methodG.add(M.dish.root, M.bunsen.g, M.bottle.g, M.pip.g, M.spr.g, M.fc.g, M.eth.g, M.jar.g, M.tile.g, M.cloth, M.spray, M.inc.g, M.ruler, M.bag, drop, mist);
+methodG.add(M.dish.root, M.bunsen.g, M.bottle.g, M.loop.g, M.fc.g, M.eth.g, M.jar.g, M.tile.g, M.cloth, M.spray, M.inc.g, M.ruler, M.bag, mist);
 for (const k of ['bunsen', 'bottle', 'eth', 'jar', 'tile', 'spray', 'inc', 'bag']) setPos(M[k].g || M[k], HOME[k]);
 const FLAME = new THREE.Vector3(HOME.bunsen[0], 14.2, HOME.bunsen[2]);     // the hottest part of the flame
 const METHOD_CFG = { microbe: 'ecoli', iv: 'conc', conc: [0, 25, 50, 100], temp: 25, seed: 7, ase: { bench: true, sterile: true, lid: true, tape: true } };
@@ -562,8 +570,7 @@ function methodWorld(i) {
   D.tapes.forEach(t => { t.visible = i >= 7 || i === 0; t.scale.set(1, 1, 1); });
   D.label.material.opacity = i >= 8 ? 1 : 0;
   M.bunsen.on = i >= 2 && i <= 7 ? 1 : 0;
-  M.pip.g.visible = false; M.pip.fill.scale.y = 0.001; drop.visible = false;
-  setPos(M.spr.g, HOME.spr); M.spr.g.rotation.set(0, 0, 0); M.spr.g.visible = i >= 5 && i <= 7; M.spr.burn.material.opacity = 0;
+  const L = M.loop; L.g.visible = i >= 3 && i <= 5; setPos(L.g, HOME.loop); L.g.rotation.set(0, 0, 0.35); L.setGlow(0); L.film.visible = i === 5;
   setPos(M.fc.g, HOME.fc); M.fc.g.rotation.set(0, 0, 0); M.fc.g.visible = i >= 6 && i <= 7; M.fc.burn.material.opacity = 0; M.fc.disc.visible = false;
   M.tile.wells.forEach(w => (w.disc.visible = i <= 5));
   M.tile.g.visible = i >= 5 && i <= 7;
@@ -571,19 +578,19 @@ function methodWorld(i) {
   M.bottle.g.visible = i >= 3 && i <= 7;
   setPos(M.cloth, HOME.cloth); M.cloth.visible = i === 1 || i === 9;
   M.spray.visible = i === 1; M.spray.rotation.set(0, 0, 0); setPos(M.spray, HOME.spray);
-  M.jar.g.visible = i >= 3 && i <= 9; M.eth.g.visible = i >= 5 && i <= 7;
+  M.jar.g.visible = i >= 3 && i <= 9; M.eth.g.visible = i >= 6 && i <= 7;
   M.ruler.visible = false; M.bag.visible = i === 9; mist.visible = false;
   M.inc.g.visible = i >= 7;
   // plate as it is at the start of this step
   const P = plateModel(i === 0 ? 48 : 0, METHOD_CFG);
-  P.discsShown = i === 0 || i > 6 ? 4 : 0; P.spread = i === 0 || i > 5 ? 1 : 0; P.wet = i === 5 ? 1 : 0; P.diff = 0;
+  P.discsShown = i === 0 || i > 6 ? 4 : 0; P.streak = i > 5 ? 2 : 0; P.diff = 0;
   return P;
 }
 function holdOver(obj, k, t, frames) { setPos(obj, kf(t, frames)); }
 
 const METHOD_STEPS = [
   { title: 'The investigation', period: 10, cam: camAt([0, 0.5, 0.5], 24, 55),
-    text: 'Bacteria are spread over agar to make a <b>lawn</b>. Paper <b>discs</b> soaked in an antimicrobial are placed on top. Where the antimicrobial stops growth, a clear <b>zone of inhibition</b> forms. The bigger the zone, the more the bacteria were affected.',
+    text: 'Bacteria are streaked over the whole agar surface to make a <b>lawn</b>. Paper <b>discs</b> soaked in an antimicrobial are placed on top. Where the antimicrobial stops growth, a clear <b>zone of inhibition</b> forms. The bigger the zone, the more the bacteria were affected.',
     why: '<b>Aseptic technique</b> means working so that <b>only the bacteria you want</b> grow on the plate, and so that they <b>do not escape</b> into the lab.',
     labels: () => [
       { text: 'Lawn of bacteria', at: new THREE.Vector3(0.5, 0.65, 3.2), dx: 120, dy: 70 },
@@ -612,10 +619,22 @@ const METHOD_STEPS = [
     why: 'This rising current of air (<b>convection</b>) carries airborne microbes away from your work. The flame is also used to <b>sterilise</b> equipment.',
     labels: () => [{ text: 'Blue flame', at: FLAME, dx: -110, dy: -10 }, { text: 'Hot air rises: microbes are carried up and away', at: FLAME.clone().add(new THREE.Vector3(0, 9, 0)), dx: 160, dy: -10, when: () => OPT.microbes }, { text: 'Work near the flame', at: () => M.dish.root.position.clone().add(new THREE.Vector3(0, 1.4, 0)), dx: 90, dy: 40 }],
     run(t) { M.bunsen.on = smooth(0.4, 1.0, t); } },
-  { title: 'Flame the neck of the bottle', period: 9, cam: camAt([-2, 8, -4], 46, 18, 4),
-    text: 'Loosen the lid of the culture bottle and hold it in your little finger, so it never touches the bench. <b>Pass the neck of the bottle through the flame</b>, take a sample with a <b>sterile pipette</b>, flame the neck again and replace the lid.',
+  { title: 'Flame the loop', period: 7, cam: camAt([-7, 10, -2], 34, 16, 10),
+    text: 'Hold the <b>inoculating loop</b> in the hottest part of the flame, just above the blue cone, until the whole wire <b>glows red hot</b>. Then let it cool for a few seconds. Do not put it down or blow on it.',
+    why: 'Red heat <b>kills all microorganisms</b> on the wire. It must cool before it touches the culture, or the heat would kill the bacteria you want to grow. Putting it down or blowing on it would contaminate it again.',
+    labels: () => [{ text: 'Red hot: every microbe on the wire is killed', at: () => M.loop.g.position.clone(), dx: -150, dy: 60, when: () => loopGlow > 0.5 }, { text: 'Cooling: held still, not put down', at: () => M.loop.g.position.clone(), dx: 140, dy: 60, when: () => t3 > 4.2 }],
+    run(t) {
+      t3 = t;
+      const L = M.loop, inF = [FLAME.x, FLAME.y - 0.2, FLAME.z], back = [FLAME.x - 4.2, FLAME.y - 1.3, FLAME.z];
+      setPos(L.g, kf(t, [[0, HOME.loop], [0.8, inF], [1.4, inF], [3.0, back], [3.6, [-3, 10, 2]], [7, [-3, 10, 2]]]));
+      L.g.rotation.z = 0.35;
+      loopGlow = smooth(0.9, 1.6, t) * (1 - smooth(3.3, 5.4, t));
+      L.setGlow(loopGlow);
+    } },
+  { title: 'Take a sample of the culture', period: 9, cam: camAt([-2, 8, -4], 46, 18, 4),
+    text: 'Loosen the lid of the culture bottle and hold it in your little finger, so it never touches the bench. <b>Pass the neck of the bottle through the flame</b>, dip the cooled loop into the culture, flame the neck again and replace the lid.',
     why: 'Heating the neck kills microbes on the rim, and the upward current of warm air stops microbes from the air <b>falling into the culture</b>.',
-    labels: () => [{ text: 'Neck passed through the flame', at: FLAME, dx: -140, dy: 30, when: () => M.bottle.g.rotation.z > 0.6 }, { text: 'Lid held, not put down', at: () => M.bottle.cap.getWorldPosition(new THREE.Vector3()), dx: 110, dy: -40, when: () => M.bottle.cap.position.y > 8 }, { text: 'Sterile pipette', at: () => M.pip.g.position.clone().add(new THREE.Vector3(0, 10, 0)), dx: 90, dy: -30, when: () => M.pip.g.visible && M.pip.g.position.y < 3 }],
+    labels: () => [{ text: 'Neck passed through the flame', at: FLAME, dx: -140, dy: 30, when: () => M.bottle.g.rotation.z > 0.6 }, { text: 'Lid held, not put down', at: () => M.bottle.cap.getWorldPosition(new THREE.Vector3()), dx: 110, dy: -40, when: () => M.bottle.cap.position.y > 8 }, { text: 'A film of culture in the loop', at: () => M.loop.g.position.clone(), dx: 120, dy: -40, when: () => M.loop.film.visible }],
     run(t) {
       const B = M.bottle, near = [-4.0, 8.8, -4], past = [-5.9, 8.8, -4], down = [4, 0, -5];
       setPos(B.g, kf(t, [[0, HOME.bottle], [1.0, HOME.bottle], [1.8, near], [2.5, past], [3.2, down], [5.4, down], [6.0, near], [6.6, past], [7.2, down]]));
@@ -623,38 +642,30 @@ const METHOD_STEPS = [
       // the cap is lifted off and held, then screwed back on
       const capUp = kf(t, [[0.2, 0], [0.9, 1], [7.3, 1], [8.0, 0]]);
       B.cap.position.set(capUp * 1.6, 7.6 + capUp * 2.4, capUp * 1.2); B.cap.rotation.z = -capUp * 0.6;
-      const P = M.pip; P.g.visible = t > 2.8;
-      setPos(P.g, kf(t, [[2.8, [4, 14, -5]], [3.6, [4, 1.4, -5]], [4.6, [4, 1.4, -5]], [5.3, [4, 13, -5]], [9, [4, 13, -5]]]));
-      P.fill.scale.y = kf(t, [[3.7, 0.001], [4.5, 3]]); P.fill.position.y = P.fill.scale.y / 2;
+      // the loop dips into the broth, tip down
+      const L = M.loop, hold = [-3, 10, 2];
+      setPos(L.g, kf(t, [[0, hold], [3.2, hold], [3.8, [4, 9.5, -5]], [4.2, [4, 2.2, -5]], [4.6, [4, 2.2, -5]], [5.1, [4, 10, -5]], [5.6, [1, 9, 1]], [9, [1, 9, 1]]]));
+      L.g.rotation.z = kf(t, [[3.2, 0.35], [3.8, 1.25], [5.1, 1.25], [5.6, 0.35]]);
+      L.film.visible = t > 4.4;
     } },
-  { title: 'Lift the lid only slightly', period: 7, cam: camAt([3, 3, 0], 36, 30, 8),
-    text: 'Lift the lid of the agar plate <b>only slightly, at an angle</b>, next to the flame. Put a few drops of the culture onto the agar and <b>close the lid straight away</b>. Put the used pipette into <b>disinfectant</b>.',
-    why: 'A small gap for a short time means fewer airborne microbes can <b>settle on the agar</b>. Used equipment goes into disinfectant so the bacteria cannot escape.',
-    labels: () => [{ text: 'Lid lifted at an angle', at: () => new THREE.Vector3(0, 3.2, 3.2), dx: 120, dy: -40, when: () => M.dish.lidPivot.rotation.x < -0.2 }, { text: 'Used pipette into disinfectant', at: () => new THREE.Vector3(HOME.jar[0], 8, HOME.jar[2]), dx: -40, dy: -50, when: () => t4 > 4.6 }],
-    run(t, P) {
-      t4 = t;
-      const pip = M.pip; pip.g.visible = t < 6.3; pip.fill.scale.y = kf(t, [[0, 3], [2.4, 3], [3.0, 1.6]]); pip.fill.position.y = pip.fill.scale.y / 2;
-      setPos(pip.g, kf(t, [[0, [4, 13, -5]], [1.0, [0.5, 8, 2.6]], [1.6, [0.5, 8, 2.6]], [2.3, [0.2, 2.2, 1.6]], [3.4, [0.2, 2.2, 1.6]], [4.0, [0.5, 9, 3]], [5.2, [HOME.jar[0], 12, HOME.jar[2]]], [6.2, [HOME.jar[0], 3, HOME.jar[2]]]]));
-      pip.g.rotation.x = kf(t, [[1.0, 0], [1.6, 0.25], [3.4, 0.25], [4.0, 0]]);
-      M.dish.lidPivot.rotation.x = kf(t, [[1.0, 0], [1.6, -0.55], [3.6, -0.55], [4.3, 0]]);
-      drop.visible = t > 2.45 && t < 2.95; drop.position.set(0.2, lerp(1.9, 0.7, smooth(2.45, 2.95, t)), 1.3);
-      P.wet = smooth(2.9, 3.4, t);
-    } },
-  { title: 'Spread a lawn', period: 11, cam: camAt([0, 5, -1], 50, 28),
-    text: 'Dip a glass <b>spreader in ethanol</b> and pass it through the flame. The ethanol burns off. Let it cool for a few seconds, then lift the lid slightly and <b>spread the culture evenly</b> over the agar while turning the plate.',
-    why: 'The burning ethanol <b>sterilises</b> the spreader. It must cool first, or the heat would kill the bacteria. An even spread gives an even <b>lawn</b>, so zones are fair to compare.',
-    labels: () => [{ text: 'Ethanol burns off', at: () => M.spr.g.position.clone().add(new THREE.Vector3(1.8, 0.5, 0)), dx: -120, dy: -30, when: () => M.spr.burn.material.opacity > 0.2 }, { text: 'Spread over the whole surface', at: () => new THREE.Vector3(0, 0.7, 2.5), dx: 120, dy: 60, when: () => t5 > 5.2 && t5 < 8.8 }, { text: 'Ethanol', at: () => new THREE.Vector3(HOME.eth[0], 6.6, HOME.eth[2]), dx: 70, dy: -40 }],
+  { title: 'Streak the plate', period: 12.5, cam: camAt([2, 3, 0], 32, 40, 8),
+    text: 'Lift the lid <b>only slightly, at an angle</b>. Streak the loop gently <b>back and forth across the whole agar</b>, turn the plate through 90° and streak again, so the bacteria will grow as an even <b>lawn</b>. Close the lid, then <b>flame the loop</b> before putting it down.',
+    why: 'A small gap for a short time means fewer airborne microbes can <b>settle on the agar</b>. Close streaks in two directions give an even lawn, so zones are fair to compare. Flaming the loop afterwards kills the bacteria left on it.',
+    labels: () => [{ text: 'Lid lifted at an angle', at: () => new THREE.Vector3(0, 3.2, 3.2), dx: 140, dy: -50, when: () => M.dish.lidPivot.rotation.x < -0.2 }, { text: 'Turn the plate 90° and streak again', at: () => new THREE.Vector3(0, 0.7, 0), dx: -150, dy: 70, when: () => t5 > 4.6 && t5 < 8.6 }, { text: 'Flame the loop again', at: FLAME, dx: -120, dy: -20, when: () => t5 > 9.6 }],
     run(t, P) {
       t5 = t;
-      const S5 = M.spr, inF = [FLAME.x - 1.8, FLAME.y - 0.4, FLAME.z], hold = [-6, 12, 1];
-      const sp = smooth(5.4, 8.6, t);
-      if (t < 5.4 || t > 8.6) setPos(S5.g, kf(t, [[0, HOME.spr], [0.6, [HOME.spr[0], 10, HOME.spr[2]]], [1.4, inF], [2.0, inF], [2.6, hold], [4.2, hold], [4.8, [-1.8, 4, 1]], [5.4, [-1.8, 0.62, 0]], [8.6, [-1.8, 0.62, 0]], [9.2, [-1, 8, 2]], [10.2, [HOME.spr[0], 10, HOME.spr[2]]], [10.8, HOME.spr]]));
-      else { const a = sp * TAU * 2.2; S5.g.position.set(-1.8 * Math.cos(a) + Math.sin(a * 1.3) * 0.5, 0.62, 1.8 * Math.sin(a) * 0.6); S5.g.rotation.y = a; }
-      if (t < 5.4) S5.g.rotation.y = 0; if (t > 8.6) S5.g.rotation.y = lerp(S5.g.rotation.y, 0, smooth(8.6, 9.2, t));
-      S5.burn.material.opacity = smooth(1.6, 2.0, t) * (1 - smooth(3.0, 3.6, t)) * (0.75 + 0.25 * Math.sin(t * 40));
-      M.dish.lidPivot.rotation.x = kf(t, [[4.2, 0], [4.8, -0.6], [8.9, -0.6], [9.5, 0]]);
-      M.dish.body.rotation.y = -sp * TAU;
-      P.wet = 1; P.spread = sp;
+      const L = M.loop, D = M.dish;
+      D.lidPivot.rotation.x = kf(t, [[0.4, 0], [0.9, -0.55], [8.6, -0.55], [9.1, 0]]);
+      D.body.rotation.y = -Math.PI / 2 * smooth(4.5, 5.2, t);
+      const u1 = smooth(1.2, 4.4, t), u2 = smooth(5.3, 8.4, t);
+      P.streak = u1 + u2;
+      L.film.visible = t < 8.6;
+      if (t > 1.2 && t < 8.4 && !(t > 4.4 && t < 5.3)) {
+        // the tip follows the zig-zag: second pass in world space while the plate is turned
+        const [x, y] = streakPoint(t < 4.4 ? u1 : u2);
+        L.g.position.set(x / 10, 0.68, y / 10); L.g.rotation.z = 0.35;
+      } else setPos(L.g, kf(t, [[0, [1, 9, 1]], [1.2, [-1.74, 0.68, -3.6]], [4.4, [-1.74, 0.68, 3.6]], [4.85, [-1.74, 2.5, 0]], [5.3, [-1.74, 0.68, -3.6]], [8.4, [-1.74, 0.68, 3.6]], [9.2, [-2, 9, 2]], [9.8, [FLAME.x, FLAME.y - 0.2, FLAME.z]], [11.2, [FLAME.x - 3.5, FLAME.y - 1, FLAME.z]], [12.5, HOME.loop]]));
+      loopGlow = smooth(9.8, 10.3, t) * (1 - smooth(11.2, 12.4, t)); L.setGlow(loopGlow);
     } },
   { title: 'Place the discs', period: 13, cam: camAt([1, 3, 1], 46, 38),
     text: 'Sterilise <b>forceps</b> by dipping them in ethanol and flaming them. Use them to place each <b>paper disc</b> (soaked in a different concentration) onto the agar, well apart. One disc is soaked in <b>sterile water</b> as a <b>control</b>.',
@@ -701,7 +712,7 @@ const METHOD_STEPS = [
       const on = [HOME.inc[0], HOME.inc[1] + M.inc.shelfY, HOME.inc[2] + 1];
       setPos(M.dish.root, kf(t, [[0, [0, 0, 0]], [0.6, [0, 6, 0]], [1.6, [on[0], on[1] + 6, 6]], [2.4, on]]));
       incHours = 48 * smooth(2.6, 8.4, t);
-      Object.assign(P, plateModel(incHours, METHOD_CFG)); P.discsShown = 4; P.spread = 1; P.wet = 0; P.diff = 0;
+      Object.assign(P, plateModel(incHours, METHOD_CFG)); P.discsShown = 4; P.streak = 2; P.diff = 0;
     } },
   { title: 'Measure, then dispose safely', period: 10, cam: camAt([6, 2, -1], 36, 36),
     text: 'Measure the <b>diameter</b> of each clear zone with a ruler, <b>across the base</b>, without opening the plate (tab 3). Afterwards, put used plates in a bag to be <b>autoclaved</b>, and disinfect the bench again.',
@@ -709,7 +720,7 @@ const METHOD_STEPS = [
     labels: () => [{ text: 'Measure through the base, lid on', at: () => M.ruler.position.clone(), dx: -140, dy: -60, when: () => M.ruler.visible }, { text: 'Autoclave bag', at: () => new THREE.Vector3(HOME.bag[0], 11, HOME.bag[2]), dx: 80, dy: -50 }, { text: 'Disinfect the bench again', at: () => M.cloth.position, dx: -40, dy: 60, when: () => t9 > 6 }],
     run(t, P) {
       t9 = t;
-      Object.assign(P, plateModel(48, METHOD_CFG)); P.discsShown = 4; P.spread = 1; P.wet = 0; P.diff = 0;
+      Object.assign(P, plateModel(48, METHOD_CFG)); P.discsShown = 4; P.streak = 2; P.diff = 0;
       M.ruler.visible = t < 3.3;
       const d3 = discWorld(3), half = zoneDiameter('ecoli', 'conc', 3, 100, 25) / 20;
       M.ruler.position.set(d3.x - half + 7.8 - 0.06 + Math.sin(t * 1.5) * 0.02, 1.5, d3.z);   // zero mark at the zone edge (plate is upside down)
@@ -719,7 +730,7 @@ const METHOD_STEPS = [
       setPos(M.cloth, t < 6 ? HOME.cloth : [lerp(-17, 12, w), 0, 7 + sweep * 3]);
     } },
 ];
-let t4 = 0, t5 = 0, t6 = 0, t9 = 0, incHours = 0;
+let t3 = 0, t5 = 0, t6 = 0, t9 = 0, incHours = 0, loopGlow = 0;
 const methodPlate = { P: null, i: -1, t: 0 };
 TABS.method = {
   steps: METHOD_STEPS,
@@ -765,7 +776,7 @@ let labPlay = null;     // hours we are incubating towards
 let labPlate = plateModel();
 function refreshLab() {
   labPlate = plateModel(LAB.hours);
-  labPlate.discsShown = 4; labPlate.spread = 1; labPlate.wet = 0;
+  labPlate.discsShown = 4; labPlate.streak = 2;
   labPlate.diff = OPT.diff ? Math.min(1, Math.sqrt(LAB.hours / 20) + 0.15) : 0;
   updateDish(LD, labPlate);
   showLabOutputs();
@@ -869,7 +880,7 @@ let mKey = '';
 const RULER_PARK = { x: 63, y: -52, ang: Math.PI / 2 };
 const MS = { zoom: 1, cx: 0, cy: 0, ruler: { ...RULER_PARK }, drag: null, anim: null, vals: ['', '', '', ''], marks: [null, null, null, null] };
 function measurePlate() {
-  const P = plateModel(LAB.hours); P.discsShown = 4; P.spread = 1; P.wet = 0; P.diff = 0;
+  const P = plateModel(LAB.hours); P.discsShown = 4; P.streak = 2; P.diff = 0;
   const key = JSON.stringify([P.lawn.toFixed(3), P.discs.map(d => d.d), P.microbe, P.contam.length, LAB.seed]);
   if (key !== mKey) { mKey = key; paintPlate(mG, P); }
   return P;
@@ -1077,23 +1088,22 @@ TABS.measure = {
 const checkG = new THREE.Group(); checkG.position.set(95, 0, 0); scene.add(checkG); checkG.visible = false;
 const C = {
   bunsen: makeBunsen(), dish: makeDish(), bottle: makeBottle(), sealed: makeDish(), inc: makeIncubator(),
-  spray: makeSpray(), jar: makeBeaker(MAT.pink, 2.8, 8, 4.5), eth: makeBeaker(MAT.ethanol, 2.4, 6.5, 3.2), spr: makeSpreader(), pip: makePipette(),
+  spray: makeSpray(), jar: makeBeaker(MAT.pink, 2.8, 8, 4.5), eth: makeBeaker(MAT.ethanol, 2.4, 6.5, 3.2), fc: makeForceps(),
 };
 const lidLoose = lathe([[0, 1.42], [4.66, 1.42], [4.66, 0.45], [4.58, 0.45], [4.58, 1.36], [0, 1.36]], MAT.glass);
 lidLoose.rotation.x = Math.PI; lidLoose.position.set(-8, 1.42, 6);
 const capLoose = cyl(1.0, 1.2, MAT.cap, 40); capLoose.rotation.z = Math.PI / 2; capLoose.position.set(12, 1.0, -2);
-checkG.add(C.bunsen.g, C.dish.root, C.bottle.g, C.sealed.root, C.inc.g, C.spray, C.jar.g, C.eth.g, C.spr.g, C.pip.g, lidLoose, capLoose);
+checkG.add(C.bunsen.g, C.dish.root, C.bottle.g, C.sealed.root, C.inc.g, C.spray, C.jar.g, C.eth.g, C.fc.g, lidLoose, capLoose);
 setPos(C.bunsen.g, [-14, 0, -6]); C.bunsen.on = 0;
 setPos(C.dish.root, [0, 0, 3]); C.dish.lidPivot.visible = false; C.dish.tapes.forEach(t => (t.visible = false));
 setPos(C.bottle.g, [9, 0, -5]); C.bottle.cap.visible = false;
 setPos(C.sealed.root, [-3, 0, -10]); C.sealed.tapes.forEach(t => (t.visible = false)); C.sealed.seal.visible = true;
 setPos(C.inc.g, [32, 0, -14]); C.inc.setTemp(37);
 setPos(C.spray, [-24, 0, 2]); setPos(C.jar.g, [20, 0, 4]); setPos(C.eth.g, [-21, 0, 10]);
-setPos(C.spr.g, [-22.8, 0.4, 9.7]);
-setPos(C.pip.g, [20.3, 0.3, 4]); C.pip.g.rotation.z = 0.25;
+setPos(C.fc.g, [-20.6, 0.4, 10.3]); C.fc.g.rotation.z = -0.12;
 (() => {
-  const P = plateModel(0, METHOD_CFG); P.discsShown = 0; P.spread = 0; P.wet = 0; P.diff = 0; updateDish(C.dish, P);
-  const Q = plateModel(48, METHOD_CFG); Q.discsShown = 4; Q.spread = 1; Q.wet = 0; Q.diff = 0; updateDish(C.sealed, Q);
+  const P = plateModel(0, METHOD_CFG); P.discsShown = 0; P.streak = 0; P.diff = 0; updateDish(C.dish, P);
+  const Q = plateModel(48, METHOD_CFG); Q.discsShown = 4; Q.streak = 2; Q.diff = 0; updateDish(C.sealed, Q);
 })();
 const SPOTS = [
   { id: 'lid', objs: [C.dish.root, lidLoose], mistake: true, at: [-6, 3, 6], title: 'Lid taken off the plate',
@@ -1107,8 +1117,8 @@ const SPOTS = [
   { id: 'inc', objs: [C.inc.g], mistake: true, at: [42, 17.6, -6.5], title: 'Incubator at 37 °C',
     why: 'In school, plates are incubated at 25 °C at most. 37 °C is body temperature, ideal for bacteria that cause disease in humans.' },
   { id: 'spray', objs: [C.spray], mistake: false, at: [-24, 9, 2], title: 'Disinfectant spray', why: 'This is fine: the bench should be disinfected before and after.' },
-  { id: 'jar', objs: [C.jar.g, C.pip.g], mistake: false, at: [20, 9, 4], title: 'Pipette in disinfectant', why: 'This is fine: used pipettes go straight into disinfectant.' },
-  { id: 'eth', objs: [C.eth.g, C.spr.g], mistake: false, at: [-21, 8, 10], title: 'Spreader in ethanol', why: 'This is fine: the spreader is kept in ethanol and flamed before use.' },
+  { id: 'jar', objs: [C.jar.g], mistake: false, at: [20, 9, 4], title: 'Pot of disinfectant', why: 'This is fine: used equipment goes straight into disinfectant.' },
+  { id: 'eth', objs: [C.eth.g, C.fc.g], mistake: false, at: [-21, 8, 10], title: 'Forceps in ethanol', why: 'This is fine: forceps are kept in ethanol and flamed before use.' },
 ];
 const found = new Set(); let lastClick = null;
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -1152,7 +1162,7 @@ TABS.check = {
 /* ---------- questions ---------- */
 const QUIZ = [
   ['Why is the neck of the culture bottle passed through a Bunsen flame?', ['To warm the culture so the bacteria grow faster', 'To kill microorganisms on the rim, and make air move up and away from the opening', 'To dissolve the agar'], 1, 'Heat kills microbes on the neck, and the rising air stops airborne microbes entering.'],
-  ['Why must the spreader cool before it touches the agar?', ['A hot spreader would kill the bacteria being spread', 'A hot spreader would melt the plastic dish', 'Hot glass cannot be sterile'], 0, 'The heat would kill the bacteria you are trying to grow, giving an uneven lawn.'],
+  ['Why must the loop cool before it is dipped into the culture?', ['A hot loop would kill the bacteria it picks up', 'A hot loop would melt the bottle', 'A hot loop is not sterile'], 0, 'The heat would kill the bacteria you are trying to grow, giving a patchy lawn.'],
   ['Why is the lid taped with two short strips rather than all the way round?', ['So it is easy to open later', 'So oxygen can get in, which stops anaerobic bacteria (including many pathogens) growing', 'So the agar does not dry out'], 1, 'Sealing the plate would create anaerobic conditions, which favour some dangerous bacteria.'],
   ['Why are plates incubated at 25 °C in a school, not 37 °C?', ['Bacteria do not grow at 37 °C', '25 °C reduces the risk of growing bacteria that cause disease in humans', 'It makes the zones smaller'], 1, 'Human pathogens are adapted to grow best at body temperature, about 37 °C.'],
   ['Why is a disc soaked in sterile water included?', ['As a control, to show the paper disc itself does not stop growth', 'To keep the agar moist', 'To give a bigger zone to compare with'], 0, 'If the control has no zone, any zone around the other discs is caused by the antimicrobial.'],
