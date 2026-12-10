@@ -185,7 +185,7 @@ const VESSELS = [
 // The vessel runs along x; theta = 0 points up (+y), theta = 90° towards the viewer (+z).
 // The wedge from 0° to 90° (top-front) is removed.
 const CUT0 = Math.PI / 2, CUTL = Math.PI * 1.5;
-function shellGeometry(len, x0 = 0, seg = 64) {
+function shellGeometry(len, x0 = 0, seg = 64, lseg = 1, c0 = CUT0, cl = CUTL) {
   const desc = [], index = [];
   function grid(nu, nv, f) {
     const base = desc.length;
@@ -196,20 +196,20 @@ function shellGeometry(len, x0 = 0, seg = 64) {
     }
   }
   const X = v => x0 + (v - 0.5) * len;
-  grid(seg, 1, (u, v) => [1, CUT0 + u * CUTL, X(v)]);       // outer surface
-  grid(seg, 1, (u, v) => [0, CUT0 + u * CUTL, X(v)]);       // inner surface
-  for (const v of [0, 1]) grid(seg, 1, (u, w) => [w, CUT0 + u * CUTL, X(v)]);   // end rings
-  for (const th of [CUT0, CUT0 + CUTL]) grid(1, 1, (u, v) => [u, th, X(v)]);    // cut faces
+  grid(seg, lseg, (u, v) => [1, c0 + u * cl, X(v)]);    // outer surface
+  grid(seg, lseg, (u, v) => [0, c0 + u * cl, X(v)]);    // inner surface
+  for (const v of [0, 1]) grid(seg, 1, (u, w) => [w, c0 + u * cl, X(v)]);   // end rings
+  for (const th of [c0, c0 + cl]) grid(1, lseg, (u, v) => [u, th, X(v)]); // cut faces
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(desc.length * 3), 3));
   geo.setIndex(index);
   geo.userData.desc = desc;
   return geo;
 }
-function setShell(geo, rIn, rOut) {
+function setShell(geo, rIn, rOut, prof) {
   const p = geo.attributes.position.array, d = geo.userData.desc;
   for (let i = 0; i < d.length; i++) {
-    const [s, th, x] = d[i], r = rIn + (rOut - rIn) * s;
+    const [s, th, x] = d[i], r = (rIn + (rOut - rIn) * s) * (prof ? prof(x) : 1);
     p[i * 3] = x; p[i * 3 + 1] = r * Math.cos(th); p[i * 3 + 2] = r * Math.sin(th);
   }
   geo.attributes.position.needsUpdate = true;
@@ -229,8 +229,19 @@ function rbcGeometry(R) {
 }
 const rbcGeo = rbcGeometry(RBC_R);
 const rbcMat = new THREE.MeshStandardMaterial({ color: CSS.blood, roughness: 0.45 });
-const valveMat = new THREE.MeshStandardMaterial({ color: CSS.endo, roughness: 0.6, side: THREE.DoubleSide, emissive: 0x000000 });
+const valveMat = new THREE.MeshStandardMaterial({ color: 0xf6e4da, roughness: 0.5, side: THREE.DoubleSide, emissive: 0x000000 });
+const cuspEdgeMat = new THREE.MeshStandardMaterial({ color: 0xc98a86, roughness: 0.5 });
 const vesselRoot = new THREE.Group(); scene.add(vesselRoot);
+// Skeletal (body) muscle around the vein, striped like the real tissue
+const skTex = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 16; const g = c.getContext('2d');
+  for (let x = 0; x < 256; x += 8) { g.fillStyle = x % 16 ? '#ffffff' : '#c9c9c9'; g.fillRect(x, 0, 8, 16); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const skMat = new THREE.MeshStandardMaterial({ color: CSS.muscle, map: skTex, roughness: 0.7 });
+const VEIN = { XU: -1.15, XD: 0.95, C: -0.1, HW: 0.85, period: 4.4, sq: 0 };
+const VBY_LUMEN_VEIN = 0.9;
+const veinProfile = x => { const d = (x - VEIN.C) / VEIN.HW; return Math.abs(d) < 1 ? 1 - 0.36 * VEIN.sq * Math.cos(Math.PI / 2 * d) ** 2 : 1; };
 
 function buildVessel(v) {
   v.group = new THREE.Group(); v.group.position.set(v.pos[0], v.pos[1], 0); vesselRoot.add(v.group);
@@ -249,7 +260,8 @@ function buildVessel(v) {
         v.parts.push({ layer: key, mesh, rIn0: r, rOut0: r + t });
       }
     } else {
-      const geo = shellGeometry(v.len);
+      // the vein is cut in half lengthways, like a textbook section, so both valve pockets show
+      const geo = v.key === 'vein' ? shellGeometry(v.len, 0, 48, 48, Math.PI, Math.PI) : shellGeometry(v.len, 0, 64, 1);
       const mesh = new THREE.Mesh(geo, mat); v.group.add(mesh);
       v.parts.push({ layer: key, mesh, rIn0: r, rOut0: r + t });
     }
@@ -265,28 +277,69 @@ function buildVessel(v) {
     q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, TAU), rand(0, TAU), rand(0, TAU))),
     spin: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), w: rand(0.4, 1.4),
   }));
-  // Valves in the vein: two flaps (cusps) that close to stop backflow
+  // Vein: two semilunar valves (each with two cusps) and skeletal muscle on the outside
   if (v.key === 'vein') {
-    v.valves = [];
-    const R = v.lumen * 0.98;
-    for (const sgn of [1, -1]) {
-      const g = new THREE.CircleGeometry(R, 40, 0, Math.PI);
-      g.rotateY(Math.PI / 2); g.translate(0, -R, 0);
-      if (sgn < 0) g.scale(1, -1, 1);
-      const leaf = new THREE.Mesh(g, valveMat);
-      const pivot = new THREE.Group(); pivot.position.set(0.35, sgn * R, 0); pivot.add(leaf);
-      v.group.add(pivot); v.valves.push({ pivot, sgn });
-    }
+    v.valves = [VEIN.XU, VEIN.XD].map(x0 => ({
+      x0, open: 1, fill: 0,
+      cusps: [1, -1].map(sgn => {
+        const geo = cuspGeometry(); v.group.add(new THREE.Mesh(geo, valveMat));
+        const edge = new THREE.Mesh(new THREE.BufferGeometry(), cuspEdgeMat); v.group.add(edge);
+        return { geo, sgn, edge };
+      }),
+    }));
+    v.valves.forEach(updateValve);
+    v.skm = [0, 1].map(k => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), skMat); v.group.add(m); return m; });
+    v.cells.forEach(c => { c.rho0 = c.rho; c.jit = Math.random(); });
+    // red cells that settle into each cusp's pocket when blood flows back
+    v.pocket = new THREE.InstancedMesh(rbcGeo, rbcMat, POCKET_N * 4); v.pocket.frustumCulled = false; v.group.add(v.pocket);
+    v.pocketQ = Array.from({ length: POCKET_N * 4 }, () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, TAU), rand(0, TAU), rand(0, TAU))));
   }
 }
-function setVesselScale(v, ls) {
+// One cusp of a semilunar (pocket) valve. Its base is attached to the wall in a crescent;
+// its free edge reaches across the lumen. Open: the cusp lies flat against the wall.
+// Closed: the free edges meet in the middle and the cusp bellies out into a cup (the pocket).
+const CUSP_U = 28, CUSP_T = 12, POCKET_N = 7;
+function cuspGeometry() {
+  const geo = new THREE.BufferGeometry(), idx = [];
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((CUSP_U + 1) * (CUSP_T + 1) * 3), 3));
+  for (let j = 0; j < CUSP_T; j++) for (let i = 0; i < CUSP_U; i++) {
+    const a = j * (CUSP_U + 1) + i, b = a + 1, c = a + CUSP_U + 1, d = c + 1; idx.push(a, c, b, b, c, d);
+  }
+  geo.setIndex(idx);
+  return geo;
+}
+const _edgePts = Array.from({ length: CUSP_T + 1 }, () => new THREE.Vector3());
+function updateValve(V) {
+  // Only the back half of each cusp is drawn (phi -90..0), matching the cut-away wall,
+  // so the cusp is seen in section as a half-moon with its pocket behind it.
+  const R = VBY_LUMEN_VEIN * 0.985, o = V.open, f = V.fill;
+  for (const C of V.cusps) {
+    const { geo, sgn, edge } = C, p = geo.attributes.position.array;
+    const sec = C.sec || (C.sec = new Float32Array((CUSP_T + 1) * 2));
+    for (let j = 0; j <= CUSP_T; j++) for (let i = 0; i <= CUSP_U; i++) {
+      const phi = -Math.PI / 2 + Math.PI / 2 * i / CUSP_U, t = j / CUSP_T, cp = Math.cos(phi), sp = Math.sin(phi);
+      const ax = V.x0 - 0.55 * R * cp, ay = R * cp, az = R * sp;                        // attached edge (crescent)
+      const fx = V.x0 + 0.25 * R + 0.45 * R * o, fy = (0.03 + 0.8 * o) * R * cp, fz = R * sp; // free edge
+      const belly = Math.sin(Math.PI * t) * cp * (1 - 0.8 * o);
+      const x = lerp(ax, fx, t) - 0.3 * R * belly * (0.4 + 0.6 * f);
+      const y = lerp(ay, fy, t) - 0.2 * R * belly * f;
+      const k = (j * (CUSP_U + 1) + i) * 3;
+      p[k] = x; p[k + 1] = sgn * y; p[k + 2] = lerp(az, fz, t) * (1 - 0.04 * belly);
+      if (i === CUSP_U) { _edgePts[j].set(x, sgn * y, 0); sec[j * 2] = x; sec[j * 2 + 1] = sgn * y; }
+    }
+    geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+    edge.geometry.dispose();
+    edge.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(_edgePts), 24, 0.04, 8, false);
+  }
+}
+function setVesselScale(v, ls, prof) {
   // ls scales the lumen; each layer keeps the same cross-sectional area, so a stretched wall gets thinner
   // and a contracted muscle layer gets thicker.
   let r = v.lumen * ls; const done = {};
   for (const p of v.parts) {
     if (!done[p.layer]) { const out = Math.sqrt(r * r + p.rOut0 ** 2 - p.rIn0 ** 2); done[p.layer] = [r, out]; r = out; }
     [p._in, p._out] = done[p.layer];
-    setShell(p.mesh.geometry, p._in, p._out);
+    setShell(p.mesh.geometry, p._in, p._out, prof);
   }
   v.curLumen = v.lumen * ls; v.curOuter = r;
 }
@@ -300,6 +353,8 @@ VESSELS.forEach(v => L3.names.push({ v, el: mkLabel('name', v.name) }));
 const layerLabels = LAYER_ORDER.map(k => ({ key: k, el: mkLabel('', `<span class="sw" style="background:var(--${LAYERS[k].css})"></span>${LAYERS[k].name}`) }));
 const lumenLabel = mkLabel('', 'Lumen');
 const valveLabel = mkLabel('', 'Valve');
+const valveLabel2 = mkLabel('', 'Valve');
+const muscleLabel = mkLabel('', '<span class="sw" style="background:var(--muscle)"></span>Skeletal muscle');
 const gapLabel = mkLabel('', 'Gap between cells');
 
 const ST = { view: 'all', hi: [], anim: null, labels: true, flow: true, phase: 0, constrict: 1, valveOpen: 1, cam: null };
@@ -317,6 +372,7 @@ function frameCamera(instant = false) {
     const wide = v.key === 'capillary' ? 2.6 : v.len + 0.6;
     bw = wide; bh = 2 * v.outer + 1.6; dir = new THREE.Vector3(-0.32, 0.42, 1);
     if (v.key === 'capillary') bh = 1.7;
+    if (v.key === 'vein') { bh = 2 * v.outer + 2.6; center.y -= 0.45; }
   }
   dir.normalize();
   const avail = 1 - capF - topF;
@@ -342,6 +398,49 @@ function beat(ph) {
   return b + (1 - b) * (Math.exp(-k * (ph - ts)) - e1) / (1 - e1);
 }
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3();
+// Red cells in the vein follow the muscle-pump cycle
+// Pocket cells: as a valve's fill rises they drift back from downstream and settle in the cup
+// between the cusp and the wall, then wash out again when the valve opens.
+const POCKET_SPOTS = Array.from({ length: POCKET_N }, (_, k) => ({ t: 0.18 + 0.68 * k / (POCKET_N - 1), s: k % 2 ? 0.62 : 0.34, z: -(0.1 + 0.16 * ((k * 3) % 4) / 3) }));
+function updatePocketCells(v) {
+  const R = VBY_LUMEN_VEIN; let n = 0;
+  for (const V of v.valves) for (const C of V.cusps) {
+    const wallY = Math.sign(C.sec[1]) * R * 0.93;
+    POCKET_SPOTS.forEach((sp, k) => {
+      const f = smooth(k / POCKET_N * 0.6, k / POCKET_N * 0.6 + 0.4, V.fill);   // fill in one by one
+      const jf = Math.min(CUSP_T - 1, Math.floor(sp.t * CUSP_T)), ft = sp.t * CUSP_T - jf;
+      const cx = lerp(C.sec[jf * 2], C.sec[jf * 2 + 2], ft), cy = lerp(C.sec[jf * 2 + 1], C.sec[jf * 2 + 3], ft);
+      const tx = cx, ty = lerp(cy, wallY, sp.s);
+      _p.set(lerp(V.x0 + 1.0 * R, tx, f), lerp(ty * 0.6, ty, f), sp.z);
+      _s.setScalar(f > 0.02 ? 0.55 + 0.45 * f : 0);
+      _m.compose(_p, v.pocketQ[n], _s); v.pocket.setMatrixAt(n++, _m);
+    });
+  }
+  v.pocket.instanceMatrix.needsUpdate = true;
+}
+function updateVeinCells(v, dt) {
+  const half = v.len / 2, { XU, XD } = VEIN, ph = VEIN.phase, R = VBY_LUMEN_VEIN;
+  v.cells.forEach((c, i) => {
+    let sp;
+    const region = c.x < XU ? 'U' : c.x < XD ? 'M' : 'D';
+    if (ph === 'squeeze') sp = region === 'U' ? 0 : region === 'M' ? 1.15 * VEIN.sq + 0.2 : 0.9;
+    else if (ph === 'relax') sp = region === 'U' ? 0.85 : region === 'M' ? 0.5 : 0.08;
+    else sp = 0.35;
+    let nx = c.x + sp * dt;
+    // closed valves block the way
+    if (ph === 'squeeze' && region === 'U') nx = Math.min(nx, XU - 0.6 * R);
+    if (ph === 'relax' && region === 'M') nx = Math.min(nx, XD - 0.6 * R);
+    c.x = nx;
+    if (c.x > half) c.x -= v.len; if (c.x < -half) c.x += v.len;
+    const room = Math.max(0, v.curLumen * veinProfile(c.x) - RBC_R * 0.75), r = c.rho * room;
+    _p.set(c.x, Math.cos(c.ang) * r, Math.sin(c.ang) * r);
+    if (Math.abs(sp) > 0) { _q.setFromAxisAngle(c.spin, c.w * dt); c.q.premultiply(_q); }
+    const edge = smooth(half, half - 0.18, Math.abs(c.x));
+    _s.setScalar(edge); _m.compose(_p, c.q, _s); v.rbcs.setMatrixAt(i, _m);
+  });
+  v.rbcs.instanceMatrix.needsUpdate = true;
+  updatePocketCells(v);
+}
 const Q_FACE_FLOW = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0));
 
 TABS.structure = {
@@ -352,7 +451,8 @@ TABS.structure = {
     { title: 'Artery: lining and outer layer', view: 'artery', hi: ['endo', 'collagen'], text: 'The <b>endothelium</b> is smooth, which reduces friction, and folded so it can unfold when the artery stretches. <b>Collagen</b> in the outer layer is tough, so the wall does not burst under high pressure.' },
     { title: 'Arteriole: the muscle layer', view: 'arteriole', hi: ['muscle'], anim: 'constrict', text: 'Arterioles have <b>more muscle and less elastic tissue</b> than arteries. When the muscle <b>contracts</b>, the lumen narrows (vasoconstriction) and less blood flows into the capillaries. When it <b>relaxes</b>, more blood flows through.' },
     { title: 'Capillary: built for exchange', view: 'capillary', hi: ['endo'], anim: 'gaps', text: 'The wall is just <b>one layer of flattened endothelial cells</b>, so the diffusion distance is short. <b>Gaps between the cells</b> let fluid out to form tissue fluid. The lumen is so narrow that red blood cells pass in <b>single file</b>, close to the wall.' },
-    { title: 'Vein: wide lumen and valves', view: 'vein', hi: ['valves'], anim: 'valves', text: 'Blood in veins is at <b>low pressure</b>, so the wall is thin with little elastic or muscle tissue, and the <b>lumen is wide</b>. <b>Valves</b> close if blood starts to flow backwards. Contracting body muscles squeeze veins to push blood on.' },
+    { title: 'Vein: wide lumen and valves', view: 'vein', hi: ['valves'], anim: 'valves', text: 'Blood in veins is at <b>low pressure</b>, so the wall is thin with little elastic or muscle tissue, and the <b>lumen is wide</b>. <b>Semilunar valves</b> stop backflow: when pressure drops, blood <b>fills the pockets</b> of the cusps and pushes them shut.' },
+    { title: 'Vein: the muscle pump', view: 'vein', hi: ['pump'], anim: 'valves', text: '<b>Skeletal muscles</b> around the vein contract and <b>squeeze</b> it. Blood is pushed <b>towards the heart</b> through the valve ahead, while the valve behind <b>closes</b>. When the muscles relax, the vein refills from below.' },
     { title: 'Compare all four', view: 'all', hi: [], text: 'Compare the <b>wall thickness</b>, the <b>size of the lumen</b> and the <b>layers</b>. Drag to turn the models, or use <b>Look closer</b> to zoom in on one vessel.' },
   ],
   applyStep(st) { ST.hi = st.hi; ST.anim = st.anim || null; setStructView(st.view); },
@@ -375,41 +475,50 @@ TABS.structure = {
     const target = ST.anim === 'constrict' ? 0.78 + 0.32 * (0.5 + 0.5 * Math.sin(S.time * 1.1)) : 1;
     ST.constrict = lerp(ST.constrict, target, Math.min(1, dt * 3));
     setVesselScale(arl, ST.constrict);
-    // Vein valves: forward flow (open), a moment of backflow (they close), then hold
-    const vt = (S.time % 4) / 4;
-    const openTarget = vt < 0.62 ? 1 : 0;
-    ST.valveOpen = lerp(ST.valveOpen, openTarget, Math.min(1, dt * (openTarget ? 4 : 7)));
-    const vein = VBY.vein;
-    vein.valves.forEach(({ pivot, sgn }) => {
-      const a = ST.valveOpen * 1.2;
-      pivot.rotation.z = sgn * a;
-      pivot.scale.z = 1 - 0.3 * ST.valveOpen;
-    });
-    const veinFlow = vt < 0.62 ? 1 : vt < 0.72 ? -0.5 : 0;
+    // Vein: the muscle pump cycle (squeeze → relax and refill → rest)
+    const vein = VBY.vein, vt = S.time % VEIN.period;
+    VEIN.phase = vt < 1.6 ? 'squeeze' : vt < 3.0 ? 'relax' : 'rest';
+    VEIN.backflow = vt >= 1.6 && vt < 2.4;
+    const sqT = VEIN.phase === 'squeeze' && ST.view === 'vein' ? 1 : 0;
+    VEIN.sq = lerp(VEIN.sq, sqT, Math.min(1, dt * 3.2));
+    const [vU, vD] = vein.valves;
+    const k = Math.min(1, dt * 6);
+    vU.open = lerp(vU.open, VEIN.phase === 'squeeze' ? 0 : 1, k);
+    vD.open = lerp(vD.open, VEIN.phase === 'relax' ? 0 : 1, k);
+    vU.fill = lerp(vU.fill, VEIN.phase === 'squeeze' ? 1 : 0, k);
+    vD.fill = lerp(vD.fill, VEIN.phase === 'relax' ? 1 : 0, k);
+    if (vein.group.visible) {
+      vein.valves.forEach(updateValve);
+      setVesselScale(vein, 1, veinProfile);
+      const outerC = vein.outer * veinProfile(VEIN.C);
+      const rx = VEIN.HW * 1.05 * (1 - 0.1 * VEIN.sq), th = 0.3 * (1 + 0.5 * VEIN.sq);
+      vein.skm[0].scale.set(rx, th, 0.62); vein.skm[0].position.set(VEIN.C, -(outerC + th * 0.92), 0);
+      vein.skm[1].scale.set(rx, 0.62, th); vein.skm[1].position.set(VEIN.C, 0, -(outerC + th * 0.92));
+      vein.skm.forEach(m => m.visible = ST.view === 'vein');
+    }
 
     // Highlights: the layer(s) in this step glow gently, the rest fade a little
     const glow = 0.18 + 0.14 * Math.sin(S.time * 3.2);
     for (const v of VESSELS) for (const p of v.parts) {
       const m = p.mesh.material, base = CSS[m.userData.css];
-      const on = !ST.hi.length || ST.hi.includes(p.layer) || ST.hi.includes('valves');
+      const on = !ST.hi.length || ST.hi.includes(p.layer) || ST.hi.includes('valves') || ST.hi.includes('pump');
       m.color.set(base); if (!on) m.color.lerp(new THREE.Color(CSS.stage), 0.55);
       m.emissive.set(ST.hi.includes(p.layer) && ST.hi.length < 4 ? base : 0x000000); m.emissiveIntensity = glow;
     }
-    valveMat.emissive.set(ST.hi.includes('valves') ? CSS.endo : 0x000000); valveMat.emissiveIntensity = glow * 1.5;
+    valveMat.emissive.set(ST.hi.includes('valves') ? 0xf6e4da : 0x000000); valveMat.emissiveIntensity = glow * 1.5;
+    skMat.emissive.set(ST.hi.includes('pump') ? CSS.muscle : 0x000000); skMat.emissiveIntensity = glow * 1.4;
 
     // Red blood cells
     for (const v of VESSELS) {
       let sp = v.speed;
       if (v.key === 'artery') sp *= 0.35 + 1.3 * (ST.phase < 0.32 ? Math.sin(Math.PI * ST.phase / 0.32) : 0) + 0.35 * pulse;
       if (v.key === 'arteriole') sp *= ST.constrict ** 2;
-      if (v.key === 'vein') sp *= veinFlow;
+      if (v.key === 'vein') { if (v.group.visible) updateVeinCells(v, ST.flow ? dt : 0); continue; }
       if (!ST.flow) sp = 0;
       const half = v.len / 2, room = Math.max(0, v.curLumen - RBC_R * 0.75);
       v.cells.forEach((c, i) => {
         c.x += sp * dt;
         if (c.x > half) c.x -= v.len; if (c.x < -half) c.x += v.len;
-        // in the vein, cells cannot pass back through a closed valve
-        if (v.key === 'vein' && sp < 0 && c.x > 0.35 && c.x + sp * dt <= 0.4) c.x = Math.max(c.x, 0.4);
         const r = c.rho * room;
         _p.set(c.x, Math.cos(c.ang) * r, Math.sin(c.ang) * r);
         if (v.key === 'capillary') _q.copy(Q_FACE_FLOW);
@@ -450,7 +559,7 @@ TABS.structure = {
       L.el.classList.toggle('hi', ST.hi.includes(L.key) && ST.hi.length < 4);
       lines.push([a.x, a.y, lx, ly + 10]);
     });
-    if (layerOn) {
+    if (layerOn && v.key !== 'vein') {
       const a = project(new THREE.Vector3(v.pos[0] + (v.key === 'capillary' ? 0.55 : v.len / 2 - 0.75), v.pos[1], 0));
       lumenLabel.textContent = v.lumenLabel; lumenLabel.style.display = '';
       const below = project(new THREE.Vector3(v.pos[0] + (v.key === 'capillary' ? 0.55 : v.len / 2 - 0.75), v.pos[1] - v.curOuter - 0.25, 0.4));
@@ -458,13 +567,22 @@ TABS.structure = {
       lines.push([a.x, a.y, a.x, below.y - 2]);
     } else lumenLabel.style.display = 'none';
     if (layerOn && v.key === 'vein') {
-      const a = project(new THREE.Vector3(v.pos[0] + 0.35 + 0.3 * ST.valveOpen, v.pos[1] - v.lumen * 0.5, 0));
-      const b = project(new THREE.Vector3(v.pos[0] - 0.9, v.pos[1] - v.curOuter - 0.25, 0.4));
-      valveLabel.style.display = ''; valveLabel.textContent = ST.valveOpen > 0.5 ? 'Valve open' : 'Valve closed';
-      valveLabel.style.left = b.x + 'px'; valveLabel.style.top = b.y + 8 + 'px';
-      valveLabel.classList.toggle('hi', ST.hi.includes('valves'));
-      lines.push([a.x, a.y, b.x, b.y - 2]);
-    } else valveLabel.style.display = 'none';
+      const yb = v.pos[1] - v.outer - 0.78;
+      const [vU, vD] = v.valves;
+      const put = (el, text, ax, ay, lx, hi) => {
+        const a = project(new THREE.Vector3(v.pos[0] + ax, v.pos[1] + ay, 0)), b = project(new THREE.Vector3(v.pos[0] + lx, yb, 0.3));
+        el.style.display = ''; el.textContent = text; el.style.left = b.x + 'px'; el.style.top = b.y + 10 + 'px';
+        el.classList.toggle('hi', hi); lines.push([a.x, a.y, b.x, b.y]);
+      };
+      put(valveLabel2, vU.open > 0.5 ? 'Valve open' : 'Valve shut', VEIN.XU, -v.lumen * 0.55, VEIN.XU - 0.55, ST.hi.includes('valves'));
+      put(valveLabel, vD.open > 0.5 ? 'Valve open' : VEIN.backflow ? 'Blood fills the pockets: valve shuts' : 'Valve shut', VEIN.XD + 0.15, -v.lumen * 0.55, VEIN.XD + 0.75, ST.hi.includes('valves'));
+      const mb = project(new THREE.Vector3(v.pos[0] + VEIN.C, v.pos[1] - v.outer * veinProfile(VEIN.C) - 0.5, 0.3));
+      const ml = project(new THREE.Vector3(v.pos[0] + VEIN.C, yb, 0.3));
+      muscleLabel.style.display = ''; muscleLabel.style.left = ml.x + 'px'; muscleLabel.style.top = ml.y + 44 + 'px';
+      muscleLabel.innerHTML = `<span class="sw" style="background:var(--muscle)"></span>${VEIN.phase === 'squeeze' ? 'Skeletal muscle contracts' : 'Skeletal muscle relaxed'}`;
+      muscleLabel.classList.toggle('hi', ST.hi.includes('pump'));
+      lines.push([mb.x, mb.y, ml.x, ml.y + 34]);
+    } else { valveLabel.style.display = valveLabel2.style.display = muscleLabel.style.display = 'none'; }
     if (layerOn && v.key === 'capillary') {
       const cl = (v.len - 0.2) / 5;
       const a = project(new THREE.Vector3(v.pos[0] - v.len / 2 + cl * 2 + 0.075, v.pos[1] + v.curLumen + 0.02, 0));
@@ -475,7 +593,7 @@ TABS.structure = {
     leaders.innerHTML = lines.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--faint)" stroke-width="1.3"/><circle cx="${x1}" cy="${y1}" r="3" fill="var(--ink)"/>`).join('');
   },
   recolor() {
-    rbcMat.color.set(CSS.blood); valveMat.color.set(CSS.endo);
+    rbcMat.color.set(CSS.blood);  skMat.color.set(CSS.muscle);
     scene.background = new THREE.Color(CSS.stage);
   },
 };
@@ -1021,11 +1139,11 @@ function fluidSim(dt) {
 }
 function fluidLayout() {
   const A = drawArea(), chart = FL.show.chart;
-  const topH = chart ? A.h * 0.62 : A.h * 0.9;
+  const topH = chart ? A.h * 0.69 : A.h * 0.92;
   const T = { x: A.x, y: A.y + (chart ? 0 : A.h * 0.04), w: A.w, h: topH };
   const C = chart ? { x: A.x + 46, y: A.y + topH + 30, w: A.w - 70, h: A.h - topH - 48 } : null;
   const x0 = T.x + T.w * 0.07, x1 = T.x + T.w * 0.93;
-  const hl = clamp(T.h * 0.085, 13, 30), wt = 6;
+  const hl = clamp(T.h * 0.11, 16, 46), wt = clamp(hl * 0.22, 6, 10);
   const cy = T.y + T.h * 0.43;
   return { T, C, x0, x1, hl, wt, cy };
 }
@@ -1138,25 +1256,29 @@ function drawFluid() {
   // blood contents
   for (const b of FL.blood) {
     const x = lerp(x0, x1, b.f), y = cy + b.u * hl * 0.6;
-    if (b.kind === 'rbc') rbc2d(x, y, Math.min(7, hl * 0.42), 0, dimFor('rbc'));
-    else dot(x, y, 4.5, 'protein', dimFor('protein'));
+    if (b.kind === 'rbc') rbc2d(x, y, Math.min(13, hl * 0.4), 0, dimFor('rbc'));
+    else dot(x, y, clamp(hl * 0.15, 4.5, 7), 'protein', dimFor('protein'));
   }
   // moving fluid and solutes
   for (const p of FL.parts) {
     const a = (p.phase === 'tf' ? Math.min(1, 2 - p.t) : p.phase === 'blood' ? Math.max(0, 1 - p.t) : 1);
     const k = p.kind;
     const dimk = k === 'water' ? (p.phase === 'lymph' ? dimFor('lymph') : dimFor('water')) : k === 'solute' ? dimFor('water') : k === 'protein' ? dimFor('protein') : dimFor('water');
-    dot(p.x, p.y, k === 'protein' ? 4.5 : k === 'solute' ? 2.6 : 2.3, k, a * dimk);
+    const sc = clamp(hl / 26, 1, 1.6);
+    dot(p.x, p.y, (k === 'protein' ? 4.5 : k === 'solute' ? 2.6 : 2.3) * sc, k, a * dimk);
   }
   // net pressure arrows
   if (sh.arrows) {
     for (let k = 0; k < 7; k++) {
       const f = (k + 0.5) / 7, x = lerp(x0, x1, f), n = sh.pullKnown ? c.net(f) : (FL.pa + (FL.pv - FL.pa) * f) - c.piEff;
       if (!sh.pullKnown && n <= 0) continue;
-      const L = clamp(Math.abs(n) * 15, 4, 44);
+      // arrow length is proportional to the net pressure at that point
+      const L = clamp(Math.abs(n) * hl * 1.05, 8, hl * 2.8), aw = clamp(hl * 0.19, 4, 9), hd = aw * 3.6;
       for (const sgn of [-1, 1]) {
-        const y0 = cy + sgn * (hl + wt + 4);
-        if (n > 0) arrow(x, y0, x, y0 + sgn * L, 'water', 2.6, 8, 0.9); else arrow(x, y0 + sgn * L, x, y0, 'protein', 2.6, 8, 0.9);
+        const y0 = cy + sgn * (hl + wt + 4), col = n > 0 ? 'water' : 'protein';
+        const [ya, yb] = n > 0 ? [y0, y0 + sgn * L] : [y0 + sgn * L, y0];
+        arrow(x, ya, x, yb, 'surface', aw + 4, hd + 4, 0.85);
+        arrow(x, ya, x, yb, col, aw, hd, 1);
       }
     }
   }
