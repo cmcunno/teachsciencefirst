@@ -334,22 +334,6 @@ export const INITIAL_REPOSITORIES: ScienceResource[] = [
     authorNotes: 'A-level mass transport in animals. Four tabs, each a short guided sequence (Next / Back or the arrow keys) ending in an Explore step. Use Focus to open the animation on its own over the page, ¼× and ½× to slow events down, and P to pause. The Tissue fluid tab has presets for high blood pressure, low plasma protein, leaky capillaries and a blocked lymph vessel.'
   },
   {
-    id: 'res-ks5-biology-concepts-tissue-fluid',
-    title: 'Professional Microcirculation Simulator',
-    keyStage: 'KS5',
-    stageLevel: 'KS5 / A-Level (Ages 16-18)',
-    subject: 'Biology',
-    category: 'Concepts',
-    slug: 'tissue_fluid',
-    description: 'Microvascular capillary simulator modeling Starling forces: arterial vs venous hydrostatic pressure, plasma oncotic pressure, net filtration, and lymphatic reabsorption.',
-    url: '/resources/ks5/Biology/concepts/tissue_fluid/index.html',
-    path: 'resources/ks5/Biology/concepts/tissue_fluid/index.html',
-    fileName: 'index.html',
-    isLocalRepo: true,
-    isFavorite: false,
-    authorNotes: 'Visualizes how blood plasma filters to form tissue fluid at capillary beds.'
-  },
-  {
     id: 'res-ks5-biology-simulations-antibiotics',
     title: 'Virtual Microbiology: Antibiotic Susceptibility',
     keyStage: 'KS5',
