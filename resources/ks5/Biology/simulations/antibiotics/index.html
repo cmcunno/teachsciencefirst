@@ -1,371 +1,449 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en-GB">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Virtual Microbiology Lab: Aseptic Technique & Antimicrobial Testing</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antimicrobials and Aseptic Technique</title>
+<meta name="description" content="A-level Biology required practical: aseptic technique and the effect of antimicrobial substances on microbial growth.">
+<script>
+  // Use the same light/dark choice as the Teach Science First portal.
+  try {
+    var t = localStorage.getItem('tsf_theme');
+    if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark');
+    }
+  } catch (e) {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <style>
-  /* ---------- SAME STYLES AS BEFORE ---------- */
-  *{margin:0;padding:0;box-sizing:border-box;}
-  body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#333;padding:20px;min-height:100vh;}
-  .container{max-width:1200px;margin:0 auto;background:rgba(255,255,255,.95);border-radius:15px;padding:30px;box-shadow:0 20px 60px rgba(0,0,0,.3);}
-  .tab-nav{display:flex;margin-bottom:30px;border-bottom:2px solid #dee2e6;}
-  .tab-btn{background:#e9ecef;border:none;padding:15px 30px;margin-right:5px;border-radius:8px 8px 0 0;cursor:pointer;font-size:16px;font-weight:600;transition:all .3s;position:relative;}
-  .tab-btn:hover:not(.disabled){background:#dee2e6;}
-  .tab-btn.active{background:#4361ee;color:white;}
-  .tab-btn.disabled{background:#f8f9fa;color:#adb5bd;cursor:not-allowed;opacity:.6;}
-  .tab-btn.disabled::after{content:'🔒';position:absolute;right:10px;top:50%;transform:translateY(-50%);}
-  .tab-content{display:none;}
-  .tab-content.active{display:block;}
-  .quiz-container{max-width:800px;margin:0 auto;padding:40px;}
-  .quiz-container h2{color:#5a189a;margin-bottom:30px;text-align:center;font-size:2em;}
-  .quiz-instructions{background:#e3f2fd;padding:20px;border-radius:10px;margin-bottom:30px;border-left:5px solid #2196f3;}
-  .quiz-instructions h3{color:#1976d2;margin-bottom:10px;}
-  .quiz-instructions p{color:#555;line-height:1.6;}
-  .technique-option{background:white;border:2px solid #dee2e6;padding:20px;margin:10px 0;border-radius:10px;cursor:pointer;transition:all .3s;display:flex;align-items:center;gap:15px;}
-  .technique-option:hover{border-color:#4361ee;background:#f8f9fa;}
-  .technique-option.selected{border-color:#2a9d8f;background:#e8f5e9;}
-  .checkbox{width:24px;height:24px;border:2px solid #dee2e6;border-radius:5px;display:flex;align-items:center;justify-content:center;transition:all .3s;}
-  .technique-option.selected .checkbox{border-color:#2a9d8f;background:#2a9d8f;}
-  .checkbox::after{content:'✓';color:white;font-weight:bold;opacity:0;transition:opacity .3s;}
-  .technique-option.selected .checkbox::after{opacity:1;}
-  .technique-text{flex:1;font-size:16px;line-height:1.5;}
-  .selection-counter{text-align:center;margin:20px 0;font-size:18px;font-weight:600;}
-  .selection-counter .current{color:#4361ee;font-size:24px;}
-  .selection-counter .needed{color:#2a9d8f;}
-  .quiz-feedback{padding:20px;border-radius:10px;margin:20px 0;text-align:center;font-weight:600;display:none;}
-  .quiz-feedback.success{background:#e8f5e9;color:#2a9d8f;border:2px solid #2a9d8f;}
-  .quiz-feedback.error{background:#ffebee;color:#e63946;border:2px solid #e63946;}
-  .lab-container{padding:0;background:transparent;box-shadow:none;}
-  .experiment-area{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-bottom:30px;}
-  .petri-dish-container{background:#f8f9fa;border-radius:10px;padding:20px;box-shadow:inset 0 2px 10px rgba(0,0,0,.1);}
-  #petriDish{width:100%;max-width:500px;height:auto;filter:drop-shadow(0 5px 15px rgba(0,0,0,.2));}
-  .controls{background:#e9ecef;padding:20px;border-radius:10px;}
-  .control-btn{background:#7209b7;color:white;border:none;padding:12px 24px;margin:5px;border-radius:8px;cursor:pointer;font-size:16px;transition:all .3s;}
-  .control-btn:hover{background:#560bad;transform:translateY(-2px);}
-  .control-btn:disabled{background:#adb5bd;cursor:not-allowed;transform:none;}
-  .status{margin-top:20px;padding:15px;background:white;border-radius:8px;min-height:60px;font-weight:500;}
-  .results-section{grid-column:1/-1;margin-top:20px;}
-  table{width:100%;border-collapse:collapse;background:white;box-shadow:0 3px 10px rgba(0,0,0,.1);}
-  th,td{padding:12px;text-align:left;border-bottom:1px solid #dee2e6;}
-  th{background:#4361ee;color:white;font-weight:600;}
-  tr:hover{background:#f1faee;}
-  .zone-diameter{color:#2a9d8f;font-weight:bold;}
-  .zone-area{color:#e63946;font-weight:bold;}
-  .graph-container{margin-top:20px;background:white;padding:20px;border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,.1);}
-  #resultsChart{width:100%;max-width:600px;height:300px;}
-  .timer{font-size:1.5em;color:#f72585;font-weight:bold;text-align:center;margin:15px 0;}
-  @keyframes streaking{to{stroke-dashoffset:0;}}
-  @keyframes growth{from{r:0;}to{r:50;}}
-  @keyframes pulse{0%,100%{opacity:.3;}50%{opacity:.8;}}
-  .incubating{animation:pulse 2s infinite;}
+:root {
+  --page: #f6f5f1; --surface: #ffffff; --sunken: #efede7; --ink: #1c2430; --muted: #545e6c; --faint: #848c98;
+  --line: #e2dfd7; --line-strong: #cfcbc1; --accent: #0e6a70; --accent-hover: #0a5559; --accent-ink: #ffffff; --accent-soft: #e0efee;
+  --good: #2b8048; --good-soft: #e4f2e8; --bad: #b42318; --bad-soft: #fdecea;
+  /* Lab colours — the same in every tab */
+  --stage: #fbfaf7; --stage-grid: #eeebe4;
+  --agar: #e6cf8f; --lawn: #efe5c8; --lawn2: #e9c94a; --zone: #f3e7b8; --disc: #ffffff;
+  --anti: #2f7fc1; --contam: #6a8f3a; --ruler: #ffffff; --flame: #3f7fe0;
+  --sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Fraunces', Georgia, serif;
+  color-scheme: light;
+}
+:root.dark {
+  --page: #12161c; --surface: #1a1f27; --sunken: #151a21; --ink: #e7e9ed; --muted: #a6aebb; --faint: #78818e;
+  --line: #2a313c; --line-strong: #3a4250; --accent: #5ab8b6; --accent-hover: #74c9c7; --accent-ink: #0b1416; --accent-soft: #1b3233;
+  --good: #64c486; --good-soft: #1b2d22; --bad: #f28b82; --bad-soft: #3a1e1c;
+  --stage: #161b22; --stage-grid: #1f252e;
+  --agar: #e6cf8f; --lawn: #efe5c8; --lawn2: #e9c94a; --zone: #f3e7b8; --disc: #ffffff;
+  --anti: #5fa8e6; --contam: #8ab35a; --ruler: #ffffff; --flame: #6d9cf0;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); height: 100%; }
+
+/* Header */
+header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--page); flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 10px; margin-right: 8px; }
+.brand h1 { font: 600 22px/1.2 var(--display); margin: 0; letter-spacing: -0.01em; }
+.brand span { font-size: 13px; color: var(--faint); }
+.tabs { min-width: 0; display: inline-flex; padding: 4px; background: var(--sunken); border-radius: 12px; gap: 2px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { border: 0; background: none; padding: 7px 14px; border-radius: 9px; color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.tab b { font-weight: inherit; color: var(--faint); margin-right: 6px; }
+.head-actions { margin-left: auto; display: flex; gap: 4px; }
+.icon-btn { border: 0; background: none; padding: 8px; border-radius: 8px; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.icon-btn:hover { background: var(--sunken); color: var(--ink); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Main split */
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--stage); }
+.stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.labels svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.label { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 600; white-space: nowrap; padding: 3px 9px; border-radius: 999px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: opacity .2s; }
+.label.name { font: 600 15px/1.2 var(--sans); background: transparent; border: 0; box-shadow: none; }
+.label.hi { background: var(--ink); color: var(--page); border-color: transparent; }
+.label .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+
+/* Stage tools (top right) */
+.tools { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; z-index: 3; }
+.tools .seg { background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.tools .seg button { padding: 4px 9px; font-size: 13px; }
+.tool { border: 1px solid var(--line); background: var(--surface); color: var(--muted); padding: 6px 10px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.tool:hover { color: var(--ink); border-color: var(--line-strong); }
+.tool svg { width: 16px; height: 16px; }
+.tool.drawer-btn { display: none; }
+
+/* Step caption (bottom of stage) */
+.caption { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 3; }
+.cap { pointer-events: auto; width: min(760px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px -14px rgba(0,0,0,.3); padding: 12px 16px 12px; }
+.cap-top { display: flex; align-items: baseline; gap: 10px; }
+.cap-num { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); white-space: nowrap; }
+.cap h3 { margin: 0; font: 600 18px/1.3 var(--display); }
+.cap-min { margin-left: auto; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 2px 4px; border-radius: 6px; font-size: 13px; }
+.cap-min:hover { color: var(--ink); }
+.cap p { margin: 6px 0 10px; font-size: 15px; color: var(--muted); max-width: 70ch; }
+.cap p b { color: var(--ink); }
+.cap-nav { display: flex; align-items: center; gap: 10px; }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dots button { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: var(--line-strong); cursor: pointer; }
+.dots button[aria-current="step"] { background: var(--accent); transform: scale(1.25); }
+.cap.min p, .cap.min .cap-nav { display: none; }
+
+/* Side panel */
+aside { border-left: 1px solid var(--line); background: var(--page); overflow-y: auto; padding: 18px 18px 28px; display: flex; flex-direction: column; gap: 18px; }
+.panel { display: none; flex-direction: column; gap: 18px; }
+.panel.on { display: flex; }
+section h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; background: var(--sunken); border-radius: 10px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 7px 8px; border-radius: 8px; color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.tools .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: none; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row small { display: block; color: var(--faint); font-size: 12.5px; line-height: 1.3; }
+.switch { flex: none; width: 40px; height: 24px; border-radius: 12px; border: 0; background: var(--line-strong); position: relative; cursor: pointer; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { left: 19px; }
+.btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); padding: 8px 12px; border-radius: 9px; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn:hover { border-color: var(--faint); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btns .btn { flex: 1 1 auto; }
+.btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Steps list */
+.steplist { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+.steplist li { counter-increment: s; }
+.steplist button { width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 8px; color: var(--muted); cursor: pointer; display: flex; gap: 10px; align-items: baseline; font-size: 14.5px; }
+.steplist button::before { content: counter(s); flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--sunken); color: var(--faint); transform: translateY(3px); }
+.steplist button:hover { background: var(--sunken); color: var(--ink); }
+.steplist button[aria-current="step"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.steplist button[aria-current="step"]::before { background: var(--accent); color: var(--accent-ink); }
+.steplist button.done::before { background: var(--line-strong); color: var(--surface); }
+
+/* Sliders */
+.ctl + .ctl { margin-top: 12px; }
+.ctl-head { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.ctl-head span:first-child { font-weight: 600; }
+.ctl-head output { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctl small { display: block; color: var(--faint); font-size: 12.5px; line-height: 1.3; margin-top: 1px; }
+.ctl .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); margin-top: -2px; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 6px 0 2px; }
+.subhead { font-size: 13px; font-weight: 700; color: var(--ink); margin: 2px 0 8px; display: flex; align-items: center; gap: 8px; }
+.subhead i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.card + .card { margin-top: 0; }
+
+.notice { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+.notice b { color: var(--ink); }
+.notice ul { margin: 6px 0 0; padding-left: 18px; }
+.notice li + li { margin-top: 4px; }
+.readout { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; }
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.readout dd.warn { color: var(--bad); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend i.dot { border-radius: 50%; }
+
+table.compare { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.compare th, table.compare td { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.compare th { color: var(--faint); font-weight: 600; }
+table.compare td:first-child { font-weight: 600; }
+
+/* Quiz */
+.q { font-size: 14.5px; }
+.q + .q { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.q p { margin: 0 0 8px; font-weight: 600; }
+.q .opts { display: flex; flex-direction: column; gap: 6px; }
+.q .opts button { text-align: left; border: 1px solid var(--line); background: var(--page); padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.q .opts button:hover { border-color: var(--line-strong); }
+.q .opts button.right { background: var(--good-soft); border-color: var(--good); }
+.q .opts button.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.q .fb { margin-top: 6px; font-size: 13.5px; color: var(--muted); }
+
+/* Focus mode: the animation opens in a modal over the page */
+.backdrop { position: fixed; inset: 0; background: rgba(8, 12, 18, .62); backdrop-filter: blur(3px); z-index: 40; }
+body.focus .stage { position: fixed; inset: 18px; z-index: 50; border-radius: 16px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.5); }
+body.focus .tool.drawer-btn { display: inline-flex; }
+body.focus aside { position: fixed; top: 30px; right: 30px; bottom: 30px; width: 330px; z-index: 60; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px -15px rgba(0,0,0,.45); transform: translateX(calc(100% + 60px)); transition: transform .25s ease; }
+body.focus.drawer aside { transform: none; }
+body.focus .cap { width: min(860px, 100%); }
+body.focus .cap p { font-size: 16.5px; }
+body.focus .cap h3 { font-size: 20px; }
+
+@media (max-width: 900px) {
+  .app { height: auto; min-height: 100%; }
+  main { grid-template-columns: 1fr; }
+  .stage { height: 78vh; min-height: 480px; }
+  aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  header { padding: 10px 16px; }
+  .brand span { display: none; }
+  .tabs { order: 3; width: 100%; }
+  .tab { flex: 1 0 auto; padding: 7px 9px; font-size: 14px; }
+  .tab b { display: none; }
+  .tab .hide-sm { display: none; }
+  .tab { text-transform: capitalize; }
+  .tools { top: 8px; right: 8px; }
+  .tools .label-txt { display: none; }
+  .caption { left: 8px; right: 8px; bottom: 8px; }
+  .cap { padding: 10px 12px; }
+  .cap p { font-size: 14px; }
+  body.focus .stage { inset: 0; border-radius: 0; }
+  body.focus aside { top: 0; right: 0; bottom: 0; width: min(330px, 92vw); border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Measuring */
+.stage.measure canvas#c2 { cursor: grab; }
+.stage.measure canvas#c2.dragging { cursor: grabbing; }
+.zoombar { position: absolute; left: 12px; top: 12px; display: none; gap: 6px; z-index: 3; flex-wrap: wrap; max-width: calc(100% - 240px); }
+.stage.measure .tools .seg { display: none; }
+.show-sm { display: none; }
+@media (max-width: 900px) { .zoombar { left: 8px; top: 8px; max-width: calc(100% - 110px); } .zoombar .hide-sm { display: none; } .show-sm { display: inline; } .stage .hud { top: 52px; left: 8px; } }
+.stage.measure .zoombar { display: flex; }
+.zoombar .tool { padding: 5px 9px; }
+table.res { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.res th, table.res td { padding: 6px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+table.res th { color: var(--faint); font-weight: 600; font-size: 12.5px; }
+table.res td:first-child { font-weight: 700; }
+table.res input { width: 64px; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--page); color: var(--ink); }
+table.res td.ok { color: var(--good); font-weight: 700; }
+table.res td.no { color: var(--bad); font-weight: 700; }
+.mark { font-weight: 700; }
+.warn-note { color: var(--bad); font-size: 12.5px; margin-top: 4px; }
+canvas.chart { width: 100%; height: 200px; display: block; }
+.score { font-weight: 700; font-size: 15px; }
+.hud { position: absolute; left: 14px; top: 14px; z-index: 3; display: none; gap: 8px; }
+.hud.on { display: flex; }
+.hud div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.hud b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.playrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.playrow .btn { flex: 1; }
+.discctl { display: grid; grid-template-columns: 26px 1fr 52px; gap: 8px; align-items: center; font-size: 14px; }
+.discctl + .discctl { margin-top: 2px; }
+.discctl b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--sunken); font-size: 12px; }
+.discctl output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.discctl input[type=range] { margin: 4px 0; }
 </style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
 </head>
 <body>
-<div class="container">
-
-  <!-- TAB NAVIGATION -->
-  <div class="tab-nav">
-    <button class="tab-btn active" onclick="switchTab('quiz')">1. Aseptic Technique Quiz</button>
-    <button class="tab-btn disabled" id="labTabBtn" onclick="switchTab('lab')">2. Antimicrobial Testing Lab</button>
-  </div>
-
-  <!-- QUIZ TAB -->
-  <div id="quizTab" class="tab-content active">
-    <div class="quiz-container">
-      <h2>🧪 Aseptic Technique Knowledge Check</h2>
-      <div class="quiz-instructions">
-        <h3>Instructions:</h3>
-        <p>Select the <strong>4 correct aseptic techniques</strong> from the list below. You must identify all 4 correct techniques to unlock the practical simulation lab. Read each option carefully!</p>
-      </div>
-      <div class="selection-counter">
-        Selected: <span class="current" id="selectedCount">0</span> / <span class="needed">4</span> correct techniques
-      </div>
-      <div id="techniqueOptions">
-        <div class="technique-option" data-correct="true" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Flame the inoculating loop until it glows red hot before and after each use</div></div>
-        <div class="technique-option" data-correct="false" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Place petri dish lid face up on the bench during inoculation</div></div>
-        <div class="technique-option" data-correct="true" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Disinfect work surface with ethanol before starting the experiment</div></div>
-        <div class="technique-option" data-correct="false" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Blow on the inoculating loop to cool it down quickly</div></div>
-        <div class="technique-option" data-correct="true" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Pass the neck of the McCartney bottle through the Bunsen flame</div></div>
-        <div class="technique-option" data-correct="false" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Touch the inoculating loop to the bench to test if it's cool</div></div>
-        <div class="technique-option" data-correct="true" onclick="toggleSelection(this)"><div class="checkbox"></div><div class="technique-text">Hold the petri dish lid at an angle to prevent contamination</div></div>
-      </div>
-      <div class="quiz-feedback" id="quizFeedback"></div>
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>Antimicrobials &amp; Aseptic Technique</h1>
+      <span>A-level Biology · Required practical</span>
     </div>
-  </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" data-tab="method" aria-selected="true"><b>1</b><span class="hide-sm">Aseptic </span>method</button>
+      <button class="tab" role="tab" data-tab="lab" aria-selected="false"><b>2</b>Investigate</button>
+      <button class="tab" role="tab" data-tab="measure" aria-selected="false"><b>3</b>Measure</button>
+      <button class="tab" role="tab" data-tab="check" aria-selected="false"><b>4</b>Check<span class="hide-sm"> understanding</span></button>
+    </nav>
+    <div class="head-actions">
+      <button class="icon-btn" id="themeBtn" aria-label="Switch light or dark" title="Light / dark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </header>
 
-  <!-- LAB TAB -->
-  <div id="labTab" class="tab-content">
-    <div class="lab-container">
-      <h1>🔬 Virtual Microbiology Lab: Antimicrobial Susceptibility Testing</h1>
-      <div class="experiment-area">
-        <div class="petri-dish-container">
-          <svg id="petriDish" viewBox="0 0 500 500" preserveAspectRatio="xMidYMid meet">
-            <defs><filter id="shadow"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="0" dy="2" result="offsetblur"/><feFlood flood-color="#000000" flood-opacity="0.2"/><feComposite in2="offsetblur" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-            <circle cx="250" cy="250" r="230" fill="#e3f2fd" stroke="#1976d2" stroke-width="3" filter="url(#shadow)"/>
-            <circle cx="250" cy="250" r="220" fill="#1e3a8a" opacity="0.1"/>
-            <line x1="30" y1="250" x2="470" y2="250" stroke="#333" stroke-width="2"/>
-            <line x1="250" y1="30" x2="250" y2="470" stroke="#333" stroke-width="2"/>
-            <text x="125" y="125" text-anchor="middle" font-size="18" font-weight="bold" fill="#333">0%</text>
-            <text x="375" y="125" text-anchor="middle" font-size="18" font-weight="bold" fill="#333">50%</text>
-            <text x="125" y="375" text-anchor="middle" font-size="18" font-weight="bold" fill="#333">75%</text>
-            <text x="375" y="375" text-anchor="middle" font-size="18" font-weight="bold" fill="#333">100%</text>
-            <g id="bacteria" opacity="0"></g>
-            <g id="discs" opacity="0"><circle id="disc0" cx="125" cy="125" r="8" fill="#ff9800" stroke="#f57c00" stroke-width="2"/><circle id="disc50" cx="375" cy="125" r="8" fill="#ff9800" stroke="#f57c00" stroke-width="2"/><circle id="disc75" cx="125" cy="375" r="8" fill="#ff9800" stroke="#f57c00" stroke-width="2"/><circle id="disc100" cx="375" cy="375" r="8" fill="#ff9800" stroke="#f57c00" stroke-width="2"/></g>
-            <g id="zones" opacity="0"></g>
-            <g id="streaks" opacity="0" stroke="#4caf50" stroke-width="3" fill="none" stroke-dasharray="100" stroke-dashoffset="100"></g>
-          </svg>
-          <div id="incubationTimer" class="timer" style="display:none;">Incubation Time: <span id="timerValue">0h</span></div>
-        </div>
-        <div class="controls">
-          <h2>Experiment Controls</h2>
-          <button class="control-btn" onclick="startExperiment()">1. Start Experiment</button>
-          <button class="control-btn" onclick="streakPlate()" id="streakBtn" disabled>2. Streak Plate</button>
-          <button class="control-btn" onclick="placeDiscs()" id="discBtn" disabled>3. Place Discs</button>
-          <button class="control-btn" onclick="startIncubation()" id="incubateBtn" disabled>4. Start Incubation</button>
-          <button class="control-btn" onclick="resetExperiment()">Reset</button>
-          <div class="status" id="status"><strong>Status:</strong> Click "Start Experiment" to begin!</div>
-        </div>
+  <main>
+    <div class="stage" id="stage">
+      <canvas id="gl" aria-label="3D model of the lab bench. Drag to turn it."></canvas>
+      <canvas id="c2" aria-hidden="true"></canvas>
+      <div class="labels" id="labels"><svg id="leaders"></svg></div>
+      <div class="hud" id="hud"></div>
+
+      <div class="zoombar" id="zoombar">
+        <button class="tool" data-zoom="in" title="Zoom in">＋</button>
+        <button class="tool" data-zoom="out" title="Zoom out">－</button>
+        <button class="tool" data-zoom="fit" title="Whole plate"><span class="hide-sm">Whole plate</span><span class="show-sm">Fit</span></button>
+        <span id="discJump" style="display:contents"></span>
       </div>
-      <div class="results-section">
-        <h2>📊 Dynamic Results Table</h2>
-        <table id="resultsTable"><thead><tr><th>Antimicrobial Concentration</th><th>Zone Diameter (mm)</th><th>Zone Area (mm²)</th><th>Bacterial Sensitivity</th></tr></thead>
-          <tbody>
-            <tr><td>0% (Control)</td><td class="zone-diameter">-</td><td class="zone-area">-</td><td>-</td></tr>
-            <tr><td>50%</td><td class="zone-diameter">-</td><td class="zone-area">-</td><td>-</td></tr>
-            <tr><td>75%</td><td class="zone-diameter">-</td><td class="zone-area">-</td><td>-</td></tr>
-            <tr><td>100%</td><td class="zone-diameter">-</td><td class="zone-area">-</td><td>-</td></tr>
-          </tbody>
-        </table>
-        <div class="graph-container"><h3>📈 Zone of Inhibition Analysis</h3><canvas id="resultsChart"></canvas></div>
+
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Animation speed">
+          <button data-speed="0.25" aria-pressed="false" title="Quarter speed">¼×</button>
+          <button data-speed="0.5" aria-pressed="false" title="Half speed">½×</button>
+          <button data-speed="1" aria-pressed="true" title="Normal speed">1×</button>
+        </div>
+        <button class="tool" id="pauseBtn" aria-label="Pause" title="Pause (P)">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        </button>
+        <button class="tool drawer-btn" id="drawerBtn" title="Show the controls">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="18" r="2"/></svg><span class="label-txt">Controls</span>
+        </button>
+        <button class="tool" id="focusBtn" title="Focus: open the animation on its own (Esc to close)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span class="label-txt" id="focusTxt">Focus</span>
+        </button>
+      </div>
+
+      <div class="caption">
+        <div class="cap" id="cap">
+          <div class="cap-top">
+            <span class="cap-num" id="stepNum">Step 1</span>
+            <h3 id="stepTitle"></h3>
+            <button class="cap-min" id="capMin" aria-expanded="true" title="Hide or show the explanation">Hide</button>
+          </div>
+          <p id="stepText" aria-live="polite"></p>
+          <div class="cap-nav">
+            <button class="btn small" id="prevBtn">← Back</button>
+            <div class="dots" id="dots"></div>
+            <button class="btn small primary" id="nextBtn">Next →</button>
+          </div>
+        </div>
       </div>
     </div>
-  </div>
+
+    <aside id="aside">
+      <!-- 1. Aseptic method -->
+      <div class="panel on" data-panel="method">
+        <section><h2>Steps</h2><ol class="steplist" data-steps="method"></ol></section>
+        <section>
+          <h2>View</h2>
+          <div class="card">
+            <div class="row"><span>Labels</span><button class="switch" role="switch" data-opt="labels" aria-checked="true" aria-label="Labels"></button></div>
+            <div class="row"><span>Show microbes in the air<small>Exaggerated so you can see them</small></span><button class="switch" role="switch" data-opt="microbes" aria-checked="true" aria-label="Show microbes in the air"></button></div>
+          </div>
+        </section>
+        <section>
+          <h2>Why each step matters</h2>
+          <div class="notice" id="whyNote"></div>
+        </section>
+      </div>
+
+      <!-- 2. Investigate -->
+      <div class="panel" data-panel="lab">
+        <section><h2>Steps</h2><ol class="steplist" data-steps="lab"></ol></section>
+        <section>
+          <h2>Set up the plate</h2>
+          <div class="card">
+            <div class="subhead">Bacterium</div>
+            <div class="seg" role="group" aria-label="Bacterium">
+              <button data-microbe="ecoli" aria-pressed="true"><i>E. coli</i></button>
+              <button data-microbe="mluteus" aria-pressed="false"><i>M. luteus</i></button>
+            </div>
+            <small id="microbeNote" style="display:block;color:var(--faint);font-size:12.5px;margin-top:6px"></small>
+            <div class="subhead" style="margin-top:14px">Independent variable</div>
+            <div class="seg" role="group" aria-label="Independent variable">
+              <button data-iv="conc" aria-pressed="true">Concentration</button>
+              <button data-iv="type" aria-pressed="false">Type of antibiotic</button>
+            </div>
+            <div id="concCtl" style="margin-top:12px">
+              <small style="display:block;color:var(--faint);font-size:12.5px;margin-bottom:6px">Antiseptic concentration on each disc. Disc A is the control: sterile water.</small>
+              <div class="discctl"><b>A</b><input type="range" data-disc="0" min="0" max="100" step="5" value="0" aria-label="Disc A concentration"><output>0%</output></div>
+              <div class="discctl"><b>B</b><input type="range" data-disc="1" min="0" max="100" step="5" value="25" aria-label="Disc B concentration"><output>25%</output></div>
+              <div class="discctl"><b>C</b><input type="range" data-disc="2" min="0" max="100" step="5" value="50" aria-label="Disc C concentration"><output>50%</output></div>
+              <div class="discctl"><b>D</b><input type="range" data-disc="3" min="0" max="100" step="5" value="100" aria-label="Disc D concentration"><output>100%</output></div>
+            </div>
+            <div id="typeCtl" hidden style="margin-top:10px">
+              <table class="compare">
+                <tbody>
+                  <tr><td>A</td><td>Sterile water (control)</td></tr>
+                  <tr><td>B</td><td>Penicillin</td></tr>
+                  <tr><td>C</td><td>Streptomycin</td></tr>
+                  <tr><td>D</td><td>Tetracycline</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>Incubate</h2>
+          <div class="card">
+            <div class="ctl">
+              <div class="ctl-head"><span>Temperature</span><output id="tempOut"></output></div>
+              <input type="range" id="temp" min="5" max="40" step="1" value="25" aria-label="Incubation temperature">
+              <div class="warn-note" id="tempWarn" hidden></div>
+            </div>
+            <div class="ctl">
+              <div class="ctl-head"><span>Time in the incubator</span><output id="timeOut"></output></div>
+              <input type="range" id="time" min="0" max="72" step="1" value="0" aria-label="Incubation time">
+            </div>
+            <div class="playrow">
+              <button class="btn small primary" id="incBtn">Incubate for 48 hours</button>
+              <button class="btn small" id="resetPlate">New plate</button>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>Aseptic technique</h2>
+          <div class="card">
+            <div class="row"><span>Bench disinfected</span><button class="switch" role="switch" data-ase="bench" aria-checked="true" aria-label="Bench disinfected"></button></div>
+            <div class="row"><span>Equipment sterilised<small>Flamed or dipped in ethanol</small></span><button class="switch" role="switch" data-ase="sterile" aria-checked="true" aria-label="Equipment sterilised"></button></div>
+            <div class="row"><span>Lid lifted only slightly<small>Next to a Bunsen flame</small></span><button class="switch" role="switch" data-ase="lid" aria-checked="true" aria-label="Lid lifted only slightly"></button></div>
+            <div class="row"><span>Taped and upside down</span><button class="switch" role="switch" data-ase="tape" aria-checked="true" aria-label="Taped and upside down"></button></div>
+          </div>
+        </section>
+        <section>
+          <h2>Show</h2>
+          <div class="card">
+            <div class="row"><span>Where the antimicrobial spreads</span><button class="switch" role="switch" data-opt="diff" aria-checked="false" aria-label="Where the antimicrobial spreads"></button></div>
+            <div class="row"><span>Labels</span><button class="switch" role="switch" data-opt="labels" aria-checked="true" aria-label="Labels"></button></div>
+          </div>
+          <div class="notice" id="labNotice" style="margin-top:10px"></div>
+        </section>
+      </div>
+
+      <!-- 3. Measure -->
+      <div class="panel" data-panel="measure">
+        <section><h2>Steps</h2><ol class="steplist" data-steps="measure"></ol></section>
+        <section>
+          <h2>Your results</h2>
+          <div class="card" style="padding:8px 10px">
+            <table class="res">
+              <thead><tr><th>Disc</th><th id="ivHead">Conc.</th><th>Diameter / mm</th><th>Area / mm²</th></tr></thead>
+              <tbody id="resBody"></tbody>
+            </table>
+            <div class="btns" style="margin-top:10px">
+              <button class="btn small primary" id="checkBtn">Check my readings</button>
+              <button class="btn small" id="showBtn">Show answers</button>
+            </div>
+            <div class="fb" id="resFb" style="font-size:13.5px;color:var(--muted);margin-top:8px" aria-live="polite"></div>
+          </div>
+        </section>
+        <section>
+          <h2>Graph</h2>
+          <div class="card"><canvas class="chart" id="chart"></canvas></div>
+          <div class="notice" id="measureNotice" style="margin-top:10px"></div>
+        </section>
+      </div>
+
+      <!-- 4. Check understanding -->
+      <div class="panel" data-panel="check">
+        <section><h2>Steps</h2><ol class="steplist" data-steps="check"></ol></section>
+        <section>
+          <h2>Mistakes found</h2>
+          <div class="card"><div class="score" id="spotScore">0 of 5</div><div id="spotList" style="font-size:13.5px;color:var(--muted);margin-top:6px"></div></div>
+        </section>
+        <section>
+          <h2>Questions <span id="quizScore" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
+          <div class="card" data-quiz="check"></div>
+        </section>
+      </div>
+    </aside>
+  </main>
 </div>
-
-<script>
-  /* ---------- TAB SWITCHING ---------- */
-  function switchTab(tab) {
-    // Hide all tabs
-    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-
-    // Show selected tab
-    document.getElementById(tab + 'Tab').classList.add('active');
-    event.currentTarget.classList.add('active');
-
-    // If switching to lab, unlock and load simulation
-    if (tab === 'lab') {
-      document.getElementById('labTabBtn').classList.remove('disabled');
-      // Load simulation only once
-      if (!window.labLoaded) {
-        window.labLoaded = true;
-        initLab();
-      }
-    }
-  }
-
-  /* ---------- QUIZ LOGIC ---------- */
-  const selectedTechniques = new Set();
-  const correctTechniques = ['Flame the inoculating loop until it glows red hot before and after each use',
-                            'Disinfect work surface with ethanol before starting the experiment',
-                            'Pass the neck of the McCartney bottle through the Bunsen flame',
-                            'Hold the petri dish lid at an angle to prevent contamination'];
-
-  function toggleSelection(el) {
-    const text = el.querySelector('.technique-text').textContent;
-    el.classList.toggle('selected');
-    if (selectedTechniques.has(text)) selectedTechniques.delete(text);
-    else selectedTechniques.add(text);
-    document.getElementById('selectedCount').textContent = selectedTechniques.size;
-
-    if (selectedTechniques.size === 4) {
-      const allCorrect = [...selectedTechniques].every(t => correctTechniques.includes(t));
-      const fb = document.getElementById('quizFeedback');
-      fb.style.display = 'block';
-      if (allCorrect) {
-        fb.className = 'quiz-feedback success';
-        fb.textContent = '🎉 Excellent! All 4 correct techniques identified. The lab simulation is now unlocked!';
-        document.getElementById('labTabBtn').classList.remove('disabled');
-      } else {
-        fb.className = 'quiz-feedback error';
-        fb.textContent = '❌ Not quite right. Review your selections and try again.';
-        setTimeout(() => {
-          selectedTechniques.clear();
-          document.querySelectorAll('.technique-option').forEach(opt => opt.classList.remove('selected'));
-          document.getElementById('selectedCount').textContent = 0;
-          fb.style.display = 'none';
-        }, 2500);
-      }
-    }
-  }
-
-  /* ---------- LAB SIMULATION ---------- */
-  let experimentState, timerInterval;
-  function initLab() {
-    experimentState = {
-      started: false, streaked: false, discsPlaced: false, incubating: false, resultsReady: false,
-      incubationTime: 0, incubationDuration: 10,
-      results: { 0: { diameter: 0, area: 0 }, 50: { diameter: 0, area: 0 }, 75: { diameter: 0, area: 0 }, 100: { diameter: 0, area: 0 } }
-    };
-    updateStatus('Welcome to the Virtual Microbiology Lab! Follow the steps to complete the experiment.');
-  }
-
-  function updateStatus(msg) { document.getElementById('status').innerHTML = `<strong>Status:</strong> ${msg}`; }
-  function randomBetween(min, max) { return Math.round(min + Math.random() * (max - min)); }
-
-  function startExperiment() {
-    experimentState.started = true;
-    document.querySelector('.control-btn[onclick="startExperiment()"]').disabled = true;
-    document.getElementById('streakBtn').disabled = false;
-    updateStatus('Experiment started! Bench disinfected. Ready to streak plate with Bacillus megaterium.');
-    const streaks = document.getElementById('streaks');
-    streaks.innerHTML = '';
-    streaks.style.opacity = 1;
-    streaks.style.animation = 'streaking 2s ease-in-out forwards';
-    for (let i = 0; i < 4; i++) {
-      const x = i % 2 === 0 ? 125 : 375, y = i < 2 ? 125 : 375;
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', `M${x - 60},${y} Q${x},${y - 40} ${x + 60},${y} M${x},${y - 60} L${x},${y + 60}`);
-      path.style.stroke = '#2d6a4f'; path.style.strokeWidth = '2'; path.style.opacity = '0.6';
-      streaks.appendChild(path);
-    }
-  }
-
-  function streakPlate() {
-    experimentState.streaked = true;
-    document.getElementById('streakBtn').disabled = true;
-    document.getElementById('discBtn').disabled = false;
-    updateStatus('Bacillus megaterium successfully streaked! Ready to place antimicrobial discs.');
-    setTimeout(() => {
-      document.getElementById('streaks').style.opacity = 0;
-      document.getElementById('bacteria').style.opacity = 0.3;
-    }, 1000);
-  }
-
-  function placeDiscs() {
-    experimentState.discsPlaced = true;
-    document.getElementById('discBtn').disabled = true;
-    document.getElementById('incubateBtn').disabled = false;
-    updateStatus('Discs placed! 0%, 50%, 75%, and 100% antibacterial solution discs are now on the plate.');
-    const discs = document.getElementById('discs');
-    discs.style.transition = 'opacity 0.5s'; discs.style.opacity = 1;
-  }
-
-  function startIncubation() {
-    experimentState.incubating = true; experimentState.incubationTime = 0;
-    document.getElementById('incubateBtn').disabled = true;
-    updateStatus('Incubation started! Growing at 25°C...');
-    const timerDisplay = document.getElementById('incubationTimer');
-    const timerValue = document.getElementById('timerValue');
-    timerDisplay.style.display = 'block'; timerDisplay.classList.add('incubating');
-    timerInterval = setInterval(() => {
-      experimentState.incubationTime++;
-      const hours = Math.floor((experimentState.incubationTime / experimentState.incubationDuration) * 48);
-      timerValue.textContent = `${hours}h`;
-      const growthProgress = experimentState.incubationTime / experimentState.incubationDuration;
-      document.getElementById('bacteria').style.opacity = 0.3 + (growthProgress * 0.4);
-      if (experimentState.incubationTime >= experimentState.incubationDuration) { finishIncubation(); }
-    }, 500);
-  }
-
-  function finishIncubation() {
-    clearInterval(timerInterval);
-    experimentState.incubating = false; experimentState.resultsReady = true;
-    document.getElementById('incubationTimer').classList.remove('incubating');
-    updateStatus('Incubation complete! Results are ready for analysis.');
-    generateResults(); displayZones(); updateResultsTable(); drawChart();
-  }
-
-  function generateResults() {
-    experimentState.results[0] = { diameter: 0, area: 0 };
-    experimentState.results[50] = { diameter: randomBetween(10, 16), area: 0 };
-    experimentState.results[75] = { diameter: randomBetween(16, 22), area: 0 };
-    experimentState.results[100] = { diameter: randomBetween(22, 28), area: 0 };
-    Object.keys(experimentState.results).forEach(k => {
-      const r = experimentState.results[k].diameter / 2;
-      experimentState.results[k].area = Math.PI * r * r;
-    });
-  }
-
-  function displayZones() {
-    const zones = document.getElementById('zones');
-    zones.style.opacity = 0.7; zones.innerHTML = '';
-    const positions = { 50: { x: 375, y: 125 }, 75: { x: 125, y: 375 }, 100: { x: 375, y: 375 } };
-    Object.keys(experimentState.results).sort((a, b) => a - b).forEach(conc => {
-      if (conc == 0) return;
-      const pos = positions[conc], radius = experimentState.results[conc].diameter * 2;
-      const zone = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      zone.setAttribute('cx', pos.x); zone.setAttribute('cy', pos.y); zone.setAttribute('r', 0);
-      zone.setAttribute('fill', '#ffebee'); zone.setAttribute('stroke', '#c62828'); zone.setAttribute('stroke-width', '2'); zone.setAttribute('opacity', '0.6');
-      zones.appendChild(zone);
-      setTimeout(() => { zone.style.transition = 'r 1.5s ease-out'; zone.setAttribute('r', radius); }, 200);
-    });
-  }
-
-  function updateResultsTable() {
-    const tbody = document.querySelector('#resultsTable tbody'), rows = tbody.querySelectorAll('tr'), concs = [0, 50, 75, 100];
-    rows.forEach((row, idx) => {
-      const conc = concs[idx], res = experimentState.results[conc], cells = row.querySelectorAll('td');
-      cells[1].textContent = res.diameter === 0 ? 'No zone' : `${res.diameter.toFixed(1)} mm`;
-      cells[2].textContent = res.area === 0 ? 'No zone' : `${res.area.toFixed(1)} mm²`;
-      if (conc === 0) { cells[3].textContent = 'Control'; cells[3].style.color = '#000'; }
-      else if (res.diameter < 12) { cells[3].textContent = 'Resistant'; cells[3].style.color = '#e76f51'; }
-      else if (res.diameter < 18) { cells[3].textContent = 'Intermediate'; cells[3].style.color = '#e9c46a'; }
-      else { cells[3].textContent = 'Sensitive'; cells[3].style.color = '#2a9d8f'; }
-    });
-  }
-
-  function drawChart() {
-    const canvas = document.getElementById('resultsChart'), ctx = canvas.getContext('2d');
-    const width = canvas.width = canvas.offsetWidth * 2, height = canvas.height = canvas.offsetHeight * 2;
-    ctx.scale(2, 2); ctx.clearRect(0, 0, width, height);
-    const data = [
-      { label: '0%', value: experimentState.results[0].diameter },
-      { label: '50%', value: experimentState.results[50].diameter },
-      { label: '75%', value: experimentState.results[75].diameter },
-      { label: '100%', value: experimentState.results[100].diameter }
-    ];
-    const maxValue = Math.max(...data.map(d => d.value), 30), padding = 60;
-    ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(padding, padding); ctx.lineTo(padding, height / 2 - padding); ctx.lineTo(width / 2 - 20, height / 2 - padding); ctx.stroke();
-    const barWidth = (width / 2 - padding * 2) / data.length;
-    data.forEach((item, idx) => {
-      const x = padding + 20 + idx * barWidth, barHeight = (item.value / maxValue) * (height / 2 - 40), y = height / 2 - padding - barHeight;
-      setTimeout(() => {
-        ctx.fillStyle = item.value === 0 ? '#adb5bd' : '#219ebc'; ctx.fillRect(x, y, barWidth - 10, barHeight);
-        ctx.fillStyle = '#333'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(`${item.value}mm`, x + (barWidth - 10) / 2, y - 5);
-        ctx.fillText(item.label, x + (barWidth - 10) / 2, height / 2 - padding + 20);
-      }, idx * 300);
-    });
-    ctx.save(); ctx.translate(20, height / 4); ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = '#333'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Zone Diameter (mm)', 0, 0); ctx.restore();
-    ctx.fillStyle = '#333'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Antimicrobial Susceptibility Results', width / 4, 30);
-  }
-
-  function resetExperiment() {
-    clearInterval(timerInterval);
-    initLab();
-    document.querySelectorAll('.control-btn').forEach(btn => btn.disabled = false);
-    document.getElementById('streakBtn').disabled = true;
-    document.getElementById('discBtn').disabled = true;
-    document.getElementById('incubateBtn').disabled = true;
-    document.getElementById('incubationTimer').style.display = 'none';
-    document.getElementById('streaks').innerHTML = ''; document.getElementById('streaks').style.opacity = 0;
-    document.getElementById('bacteria').style.opacity = 0; document.getElementById('discs').style.opacity = 0;
-    document.getElementById('zones').innerHTML = ''; document.getElementById('zones').style.opacity = 0;
-    const tbody = document.querySelector('#resultsTable tbody');
-    tbody.querySelectorAll('tr').forEach(row => {
-      const cells = row.querySelectorAll('td');
-      cells[1].textContent = '-'; cells[2].textContent = '-'; cells[3].textContent = '-'; cells[3].style.color = 'inherit';
-    });
-    const canvas = document.getElementById('resultsChart'); const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-  }
-
-  /* ---------- INITIALISE ---------- */
-  window.labLoaded = false; // simulation not yet loaded
-</script>
+<div class="backdrop" id="backdrop" hidden></div>
+<script type="module" src="./app.js"></script>
 </body>
 </html>

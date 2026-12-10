@@ -261,13 +261,13 @@
   },
   {
     "id": "res-ks5-biology-simulations-antibiotics",
-    "title": "Virtual Microbiology Lab: Aseptic Technique & Antimicrobial Testing",
+    "title": "Antimicrobials & Aseptic Technique",
     "keyStage": "KS5",
     "stageLevel": "KS5 / A-Level (Ages 16-18)",
     "subject": "Biology",
     "category": "Simulations",
     "slug": "antibiotics",
-    "description": "Aseptic microbiology lab: zone of inhibition measurement, Kirby-Bauer antibiotic susceptibility test, and bacterial lawn.",
+    "description": "Required practical: aseptic technique step by step in 3D, then investigate antiseptic concentration or antibiotic type, incubate, and measure zones of inhibition with a ruler.",
     "url": "/resources/ks5/Biology/simulations/antibiotics/index.html",
     "path": "resources/ks5/Biology/simulations/antibiotics/index.html",
     "fileName": "index.html"
