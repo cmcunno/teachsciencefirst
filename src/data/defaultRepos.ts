@@ -335,19 +335,19 @@ export const INITIAL_REPOSITORIES: ScienceResource[] = [
   },
   {
     id: 'res-ks5-biology-simulations-antibiotics',
-    title: 'Virtual Microbiology: Antibiotic Susceptibility',
+    title: 'Antimicrobials & Aseptic Technique',
     keyStage: 'KS5',
     stageLevel: 'KS5 / A-Level (Ages 16-18)',
     subject: 'Biology',
     category: 'Simulations',
     slug: 'antibiotics',
-    description: 'Aseptic microbiology required practical: Kirby-Bauer disk diffusion method, bacterial lawn incubation, vernier caliper zone of inhibition measurement, and antimicrobial resistance analysis.',
+    description: 'Required practical: aseptic technique step by step in 3D, then investigate antiseptic concentration or antibiotic type, incubate, and measure zones of inhibition with a ruler.',
     url: '/resources/ks5/Biology/simulations/antibiotics/index.html',
     path: 'resources/ks5/Biology/simulations/antibiotics/index.html',
     fileName: 'index.html',
     isLocalRepo: true,
     isFavorite: true,
-    authorNotes: 'Required practical simulating aseptic technique and antibiotic efficacy.'
+    authorNotes: 'Four tabs: an animated, step-by-step aseptic method (Next / Back or the arrow keys); an investigation with sliders for concentration, bacterium (E. coli or M. luteus), temperature and incubation time, plus switches that show what poor aseptic technique does; a ruler to measure each zone and calculate its area; and a spot-the-mistakes scene with eight questions. Focus opens the animation on its own; ¼× and ½× slow it down.'
   },
   {
     id: 'res-ks5-biology-simulations-biochemical-tests',
