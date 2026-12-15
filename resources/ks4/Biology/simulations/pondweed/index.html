@@ -107,6 +107,12 @@ input[type=range]:disabled { opacity: .5; cursor: not-allowed; }
 .btn.danger:enabled { color: var(--bad); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.small { padding: 6px 11px; font-size: 13px; }
+.opts { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+.opt, .plotopts { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); }
+.plotopts { margin-top: 14px; }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
+.graphnote { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+.graphnote b { color: var(--ink); }
 .readouts { margin-left: auto; display: flex; gap: 16px; font-size: 13.5px; color: var(--muted); }
 .readouts b { color: var(--ink); font-variant-numeric: tabular-nums; font-size: 15px; }
 
@@ -173,7 +179,7 @@ tbody tr.new td { animation: flash 1.6s ease; }
           <div class="bar"><i id="timeBar"></i></div>
         </div>
         <div class="box count">
-          <div class="k">Bubbles counted</div>
+          <div class="k" id="countLabel">Bubbles counted</div>
           <div class="v" id="bubble-counter">0</div>
         </div>
       </div>
@@ -181,6 +187,7 @@ tbody tr.new td { animation: flash 1.6s ease; }
         <div class="seg" role="group" aria-label="View">
           <button data-view="bench" aria-pressed="true">Whole bench</button>
           <button data-view="close" aria-pressed="false">Close-up</button>
+          <button data-view="syringe" aria-pressed="false" id="syrView" hidden>Syringe</button>
         </div>
         <button class="tool" data-focus="simulation-component" title="Focus: open on its own (Esc to close)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span>Focus</span>
@@ -197,11 +204,24 @@ tbody tr.new td { animation: flash 1.6s ease; }
       <div class="meter" title="Light intensity is proportional to 1 / distance²">
         <span>Light intensity</span><span class="track"><i id="lightBar"></i></span><b id="lightOut">100%</b>
       </div>
+      <div class="opts">
+        <div class="opt"><span>Measure</span>
+          <div class="seg" role="group" aria-label="What to measure">
+            <button data-mode="count" aria-pressed="true">Count bubbles</button>
+            <button data-mode="syringe" aria-pressed="false">Gas syringe</button>
+          </div>
+        </div>
+        <div class="opt"><span>Speed</span>
+          <div class="seg" role="group" aria-label="Animation speed">
+            <button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="3" aria-pressed="false">3×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="5" aria-pressed="false">5×</button>
+          </div>
+        </div>
+      </div>
       <div class="run">
         <button class="btn primary" id="start-button">Start</button>
         <button class="btn" id="pause-button" disabled>Pause</button>
         <button class="btn danger" id="stop-button" disabled>Stop/Reset</button>
-        <div class="readouts"><span>Temperature <b>20 °C</b></span><span>Count for <b>30 s</b></span></div>
+        <div class="readouts"><span>Temperature <b>20 °C</b></span><span>Run time <b>30 s</b></span></div>
       </div>
     </div>
   </section>
@@ -219,12 +239,19 @@ tbody tr.new td { animation: flash 1.6s ease; }
     </div>
     <div class="results">
       <table id="results-table">
-        <thead><tr><th>Distance (cm)</th><th>Bubbles produced in 30 seconds</th></tr></thead>
+        <thead><tr><th>Distance (cm)</th><th>1 / d² (cm⁻²)</th><th id="yHead">Bubbles produced in 30 seconds</th></tr></thead>
         <tbody id="results-body"></tbody>
       </table>
       <div class="empty" id="emptyMsg">No results yet. Set the lamp distance and press <b>Start</b>.</div>
+      <div class="plotopts" id="plotOpts" hidden><span>Plot against</span>
+        <div class="seg" role="group" aria-label="Graph x-axis">
+          <button data-plot="d" aria-pressed="true">Distance</button>
+          <button data-plot="inv" aria-pressed="false">1 / distance²</button>
+        </div>
+      </div>
       <div id="results-chart-container"><canvas id="results-chart"></canvas></div>
-      <p class="tip"><b>Method:</b> the lamp is the only light source. Count the bubbles for 30 seconds at each distance, then repeat each distance and take a mean. Light intensity falls with <b>1 / distance²</b>, so halving the distance gives four times the light.</p>
+      <p class="graphnote" id="graphNote" hidden></p>
+      <p class="tip" id="tip"><b>Method:</b> the lamp is the only light source. Count the bubbles for 30 seconds at each distance, then repeat each distance and take a mean. Light intensity falls with <b>1 / distance²</b>, so halving the distance gives four times the light.</p>
     </div>
   </section>
 </main>

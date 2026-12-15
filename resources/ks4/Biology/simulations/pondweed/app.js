@@ -23,7 +23,19 @@ const MAX_TIME_SEC = 30;
 const BUBBLE_RISE_S = 3;
 const calculateBubbleRate = d => MAX_RATE_BUBBLES_PER_SEC * (MIN_DISTANCE_CM / Math.max(MIN_DISTANCE_CM, d)) ** 2;
 
-const E = { d: 10, running: false, paused: false, t: 0, gen: 0, count: 0, bubbles: [], results: [], graph: false };
+const E = { d: 10, running: false, paused: false, t: 0, gen: 0, count: 0, vol: 0, bubbles: [], res: { count: [], syringe: [] }, graph: false, mode: 'count', speed: 1, plot: 'd' };
+const results = () => E.res[E.mode];
+// Each bubble's real volume depends on its size (about 0.008 cm³ for an average bubble), so equal counts can mean different volumes.
+const SYRINGE_STEP = 0.01;          // the syringe reads to the nearest 0.01 cm³
+const MODES = {
+  count: { label: 'Bubbles counted', yHead: `Bubbles produced in ${30} seconds`, yAxis: 'Bubbles produced in 30 seconds', unit: 'bubbles',
+    tip: '<b>Method:</b> the lamp is the only light source. Count the bubbles for 30 seconds at each distance, then repeat each distance and take a mean. Light intensity falls with <b>1 / distance²</b>, so halving the distance gives four times the light.' },
+  syringe: { label: 'Gas collected', yHead: 'Volume of gas in 30 seconds (cm³)', yAxis: 'Volume of gas in 30 seconds (cm³)', unit: 'cm³',
+    tip: '<b>Method:</b> the gas rises into the funnel and pushes the syringe plunger out. Read the volume to the nearest <b>0.01 cm³</b>. This is more accurate than counting, because the bubbles are not all the same size. Some oxygen can still dissolve in the water, so the volume is a slight underestimate.' },
+};
+function showCounter() {
+  el.counter.innerHTML = E.mode === 'count' ? String(E.count) : `${E.vol.toFixed(2)} <small>cm³</small>`;
+}
 
 const el = {
   slider: $('#distance-slider'), sliderOut: $('#slider-value'), timer: $('#timer-display'), timeBar: $('#timeBar'), counter: $('#bubble-counter'),
@@ -31,6 +43,7 @@ const el = {
   body: $('#results-body'), empty: $('#emptyMsg'), chartBox: $('#results-chart-container'), chartCanvas: $('#results-chart'),
   toggle: $('#toggle-view-button'), clear: $('#clear-results-button'), print: $('#print-results-button'),
   lightBar: $('#lightBar'), lightOut: $('#lightOut'), hint: $('#hint'),
+  countLabel: $('#countLabel'), yHead: $('#yHead'), tip: $('#tip'), plotOpts: $('#plotOpts'), graphNote: $('#graphNote'),
 };
 
 function setDistance(d) {
@@ -43,9 +56,9 @@ function setDistance(d) {
 }
 function startExperiment() {
   if (E.running) return;
-  Object.assign(E, { running: true, paused: false, t: 0, gen: 0, count: 0 });
+  Object.assign(E, { running: true, paused: false, t: 0, gen: 0, count: 0, vol: 0 });
   E.bubbles.length = 0;
-  el.counter.textContent = '0';
+  showCounter(); setModeButtons();
   el.start.disabled = true; el.pause.disabled = false; el.stop.disabled = false; el.slider.disabled = true; el.pause.textContent = 'Pause';
   el.hint.style.opacity = 0;
   if (VIEW.current === 'bench') setView('close');
@@ -58,11 +71,26 @@ function togglePauseExperiment() {
 }
 function stopExperiment() {
   if (!E.running) return;
-  addResultToTableAndData(E.d, E.count);
+  addResultToTableAndData(E.d, E.mode === 'count' ? E.count : Math.round(E.vol / SYRINGE_STEP) * SYRINGE_STEP);
   E.running = false; E.paused = false; E.t = 0;
   el.timer.textContent = '0.0s'; el.timeBar.style.width = '0';
   el.start.disabled = false; el.pause.disabled = true; el.stop.disabled = true; el.slider.disabled = false; el.pause.textContent = 'Pause';
+  setModeButtons();
 }
+function setModeButtons() { $$('[data-mode]').forEach(b => { b.disabled = E.running; b.setAttribute('aria-pressed', String(b.dataset.mode === E.mode)); }); }
+function setMode(m) {
+  if (E.running || m === E.mode) return;
+  E.mode = m; E.bubbles.length = 0; E.count = 0; E.vol = 0;
+  const M = MODES[m];
+  el.countLabel.textContent = M.label; el.yHead.textContent = M.yHead; el.tip.innerHTML = M.tip;
+  showCounter(); setModeButtons(); renderTable();
+  if (chart) { chart.destroy(); chart = null; } if (E.graph) generateGraph();
+  syringe.visible = m === 'syringe';
+  $('#syrView').hidden = m !== 'syringe';
+  setView(VIEW.current === 'syringe' && m !== 'syringe' ? 'close' : VIEW.current);
+}
+function setSpeed(v) { E.speed = v; $$('[data-speed]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.speed === v))); }
+function setPlot(p) { E.plot = p; $$('[data-plot]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.plot === p))); if (E.graph) generateGraph(); }
 function bumpCounter() { el.counter.classList.remove('bump'); void el.counter.offsetWidth; el.counter.classList.add('bump'); }
 function stepExperiment(dt) {
   const live = E.running && !E.paused;
@@ -77,9 +105,10 @@ function stepExperiment(dt) {
   }
   for (let i = E.bubbles.length - 1; i >= 0; i--) {
     const b = E.bubbles[i]; b.age += dt;
-    if (b.age >= BUBBLE_RISE_S) {
-      E.bubbles.splice(i, 1); popAt(b);
-      if (live) { E.count++; el.counter.textContent = E.count; bumpCounter(); }
+    if (b.age >= b.rise) {
+      E.bubbles.splice(i, 1);
+      if (b.into === 'syringe') { if (live) { E.vol = Math.min(1, E.vol + b.v); showCounter(); bumpCounter(); } }
+      else { popAt(b); if (live) { E.count++; showCounter(); bumpCounter(); } }
     }
   }
   if (live) {
@@ -91,31 +120,54 @@ function stepExperiment(dt) {
 /* ---------- results table, graph and printing ---------- */
 let chart = null;
 function addResultToTableAndData(distance, count) {
-  const rec = { x: distance, y: count };
-  E.results.push(rec); E.results.sort((a, b) => a.x - b.x);
+  const rec = { x: distance, y: count }, R = results();
+  R.push(rec); R.sort((a, b) => a.x - b.x);
   renderTable(rec);
   if (E.graph) generateGraph();
 }
 function renderTable(fresh) {
-  el.body.innerHTML = E.results.map(r => `<tr class="${r === fresh ? 'new' : ''}"><td>${r.x}</td><td>${r.y}</td></tr>`).join('');
-  el.empty.hidden = E.results.length > 0;
+  const R = results(), fmt = v => E.mode === 'count' ? String(v) : v.toFixed(2);
+  el.body.innerHTML = R.map(r => `<tr class="${r === fresh ? 'new' : ''}"><td>${r.x}</td><td>${(1 / r.x ** 2).toFixed(4)}</td><td>${fmt(r.y)}</td></tr>`).join('');
+  el.empty.hidden = R.length > 0;
 }
-function clearResults() { E.results = []; renderTable(); if (chart) { chart.destroy(); chart = null; } if (E.graph) generateGraph(); }
+function clearResults() { E.res[E.mode] = []; renderTable(); if (chart) { chart.destroy(); chart = null; } if (E.graph) generateGraph(); }
 const cssVar = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+function bestFit(pts) {
+  const n = pts.length; if (n < 2) return null;
+  const mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
+  const sxx = pts.reduce((a, p) => a + (p.x - mx) ** 2, 0); if (!sxx) return null;
+  const m = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / sxx;
+  return { m, c: my - m * mx };
+}
 function generateGraph() {
   if (chart) chart.destroy();
+  const inv = E.plot === 'inv', M = MODES[E.mode];
+  el.graphNote.hidden = !inv;
+  el.graphNote.innerHTML = 'Light intensity is proportional to <b>1 / distance²</b>. If the rate of photosynthesis is proportional to light intensity, this graph is a <b>straight line through the origin</b>.';
   if (!window.Chart) return;
-  const ink = cssVar('muted'), grid = cssVar('line'), acc = cssVar('accent');
+  const ink = cssVar('muted'), grid = cssVar('line'), acc = cssVar('accent'), faint = cssVar('faint');
+  const pts = results().map(r => ({ x: inv ? 1 / r.x ** 2 : r.x, y: r.y }));
+  const datasets = [{ label: M.yAxis, data: pts, backgroundColor: acc, borderColor: acc, showLine: !inv, tension: 0.1, pointRadius: 5, pointHoverRadius: 7 }];
+  const XMAX = 0.0105;
+  if (inv) {
+    const f = bestFit(pts);
+    if (f) datasets.push({ label: 'Line of best fit', data: [{ x: 0, y: f.c }, { x: XMAX, y: f.c + f.m * XMAX }], showLine: true, borderColor: faint, borderDash: [6, 5], borderWidth: 2, pointRadius: 0, pointHoverRadius: 0 });
+  }
   chart = new Chart(el.chartCanvas.getContext('2d'), {
     type: 'scatter',
-    data: { datasets: [{ label: `Bubbles produced in ${MAX_TIME_SEC} s`, data: E.results.map(r => ({ x: r.x, y: r.y })), backgroundColor: acc, borderColor: acc, showLine: true, tension: 0.1, pointRadius: 5, pointHoverRadius: 7 }] },
+    data: { datasets },
     options: {
       responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
       scales: {
-        x: { type: 'linear', min: 0, max: MAX_DISTANCE_CM, title: { display: true, text: 'Distance (cm)', color: ink }, ticks: { color: ink }, grid: { color: grid } },
-        y: { beginAtZero: true, title: { display: true, text: `Bubbles produced in ${MAX_TIME_SEC} seconds`, color: ink }, ticks: { color: ink }, grid: { color: grid } },
+        x: inv
+          ? { type: 'linear', min: 0, max: XMAX, title: { display: true, text: '1 / distance² (cm⁻²)', color: ink }, ticks: { color: ink, stepSize: 0.002, callback: v => (+v).toFixed(3) }, grid: { color: grid } }
+          : { type: 'linear', min: 0, max: MAX_DISTANCE_CM, title: { display: true, text: 'Distance (cm)', color: ink }, ticks: { color: ink }, grid: { color: grid } },
+        y: { min: 0, title: { display: true, text: M.yAxis, color: ink }, ticks: { color: ink }, grid: { color: grid } },
       },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.parsed.y} bubbles at ${c.parsed.x} cm` } } },
+      plugins: { legend: { display: false }, tooltip: { filter: c => c.datasetIndex === 0, callbacks: { label: c => {
+        const y = E.mode === 'count' ? `${c.parsed.y} bubbles` : `${c.parsed.y.toFixed(2)} cm³`;
+        return inv ? `${y} at 1/d² = ${c.parsed.x.toFixed(4)}` : `${y} at ${c.parsed.x} cm`;
+      } } } },
     },
   });
 }
@@ -123,6 +175,7 @@ function toggleResultsView() {
   E.graph = !E.graph;
   el.chartBox.style.display = E.graph ? 'block' : 'none';
   el.toggle.textContent = E.graph ? 'Hide graph' : 'Show graph';
+  el.plotOpts.hidden = !E.graph; if (!E.graph) el.graphNote.hidden = true;
   if (E.graph) generateGraph();
 }
 function printResults() {
@@ -145,6 +198,9 @@ el.stop.addEventListener('click', stopExperiment);
 el.clear.addEventListener('click', clearResults);
 el.toggle.addEventListener('click', toggleResultsView);
 el.print.addEventListener('click', printResults);
+$$('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+$$('[data-speed]').forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.speed)));
+$$('[data-plot]').forEach(b => b.addEventListener('click', () => setPlot(b.dataset.plot)));
 
 /* ---------- focus (open one card on its own) ---------- */
 let focused = null;
@@ -306,14 +362,16 @@ const bubbleMat = new THREE.ShaderMaterial({
 });
 const bubbleMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), bubbleMat, MAXB);
 bubbleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bubbleMesh.frustumCulled = false; bubbleMesh.renderOrder = 5; beaker.add(bubbleMesh);
-const GROW = 0.35;   // a bubble swells at the cut end before it lets go
+const GROW = 0.35, SYR_RISE = 1.4, FUNNEL_Y = 9.3;   // a bubble swells at the cut end before it lets go
 function spawnBubble() {
   if (E.bubbles.length >= MAXB) return;
-  E.bubbles.push({ age: 0, r: 0.24 + Math.random() * 0.12, ph: Math.random() * TAU, sx: (Math.random() - 0.5) * 0.25, sz: (Math.random() - 0.5) * 0.25, drift: (Math.random() - 0.5) * 0.9 });
+  const r = 0.22 + Math.random() * 0.16, syr = E.mode === 'syringe';
+  E.bubbles.push({ age: 0, r, ph: Math.random() * TAU, sx: (Math.random() - 0.5) * 0.25, sz: (Math.random() - 0.5) * 0.25, drift: (Math.random() - 0.5) * (syr ? 0.4 : 0.9),
+    v: 0.008 * (r / 0.3) ** 3, into: syr ? 'syringe' : 'surface', rise: syr ? SYR_RISE : BUBBLE_RISE_S, top: syr ? FUNNEL_Y + 0.35 : WATER_Y - r * 0.6 });
 }
 function bubblePos(b, out) {
-  const u = clamp((b.age - GROW) / (BUBBLE_RISE_S - GROW), 0, 1);
-  const y = lerp(CUT_Y + 0.12, WATER_Y - b.r * 0.6, u ** 1.25);
+  const u = clamp((b.age - GROW) / (b.rise - GROW), 0, 1);
+  const y = lerp(CUT_Y + 0.12, b.top, u ** 1.25);
   const sway = Math.sin(b.age * 5 + b.ph) * 0.18 * u;
   return out.set(b.sx + b.drift * u + sway, y + (u === 0 ? b.r * (b.age / GROW) : 0), b.sz + Math.cos(b.age * 4 + b.ph) * 0.15 * u);
 }
@@ -323,7 +381,7 @@ const ripples = Array.from({ length: 14 }, () => {
 });
 let rippleI = 0;
 function popAt(b) {
-  const r = ripples[rippleI++ % ripples.length], p = bubblePos({ ...b, age: BUBBLE_RISE_S }, V3());
+  const r = ripples[rippleI++ % ripples.length], p = bubblePos({ ...b, age: b.rise }, V3());
   r.t = 0; r.m.position.set(p.x, WATER_Y + 0.02, p.z); r.m.visible = true;
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = V3(), _s = V3();
@@ -340,6 +398,68 @@ function drawBubbles(dt) {
     if (r.t >= 1) { r.m.visible = false; continue; }
     const s = 0.25 + r.t * 1.3; r.m.scale.set(s, s, 1); r.m.material.opacity = 0.7 * (1 - r.t);
   }
+}
+
+/* ---------- gas syringe: funnel over the cut end, tube, syringe on a clamp stand ---------- */
+const SY = 20.5, SYR_X0 = 2.6, SYR_SCALE = 10;   // plunger moves 10 units per cm³
+const syringe = new THREE.Group(); syringe.visible = false; scene.add(syringe);
+const plunger = new THREE.Group(); syringe.add(plunger);
+{
+  const tubeMat = new THREE.MeshPhysicalMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false });
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 1.1, 1.3, 40, 1, true), glassMat(0xdfeef5, 0.18, 0.75));
+  funnel.position.set(0, FUNNEL_Y + 0.65, 0); funnel.renderOrder = 6;
+  const up = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, SY - FUNNEL_Y - 1.3, 16, 1, true), tubeMat);
+  up.position.set(0, (SY + FUNNEL_Y + 1.3) / 2, 0);
+  const bend = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.22, 12, 24, Math.PI / 2), tubeMat);
+  bend.position.set(0.6, SY - 0.6, 0); bend.rotation.z = Math.PI / 2;
+  const across = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.2, 16, 1, true), tubeMat);
+  across.rotation.z = Math.PI / 2; across.position.set(1.2, SY, 0);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.7, 0.8, 24), tubeMat);
+  nozzle.rotation.z = Math.PI / 2; nozzle.position.set(SYR_X0 - 0.6, SY, 0);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 11.4, 40, 1, true), glassMat(0xe6f2f6, 0.12, 0.6));
+  barrel.rotation.z = Math.PI / 2; barrel.position.set(SYR_X0 + 5.5, SY, 0); barrel.renderOrder = 6;
+  const flange = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.6, 1.6), new THREE.MeshStandardMaterial({ color: 0xdde6ea, roughness: 0.4, transparent: true, opacity: 0.85 }));
+  flange.position.set(SYR_X0 + 11.2, SY, 0);
+  // printed scale on the front of the barrel: 0 to 1.0 cm³, small marks every 0.02 cm³
+  const scaleTex = canvasTex(2048, 180, (g, w, h) => {
+    g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillRect(0, 0, w, h);
+    const px = (w - 80) / 1.0; g.fillStyle = '#1c2430'; g.font = '600 46px system-ui, sans-serif'; g.textAlign = 'center';
+    for (let i = 0; i <= 50; i++) {
+      const x = 40 + i * 0.02 * px, L = i % 5 === 0 ? 74 : 36;
+      g.fillRect(x - 2.5, 0, 5, L);
+      if (i % 5 === 0) g.fillText((i * 0.02).toFixed(1), x, 140);
+    }
+  });
+  const scaleW = 10 * (2048 / (2048 - 80));
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(scaleW, 1.1), new THREE.MeshBasicMaterial({ map: scaleTex, transparent: true, depthWrite: false }));
+  strip.position.set(SYR_X0 + 5, SY - 0.05, 0.78); strip.renderOrder = 9;
+  const unit = canvasTex(128, 64, (g) => { g.fillStyle = '#1c2430'; g.font = '700 40px system-ui, sans-serif'; g.fillText('cm³', 8, 46); });
+  const unitM = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.6), new THREE.MeshBasicMaterial({ map: unit, transparent: true, depthWrite: false }));
+  unitM.position.set(SYR_X0 + 10.8, SY + 1.15, 0.78);
+  syringe.add(funnel, up, bend, across, nozzle, barrel, flange, strip, unitM);
+  // plunger: rubber seal, rod and thumb plate
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.7 });
+  const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.45, 32), rubber); seal.rotation.z = Math.PI / 2; seal.position.x = 0.22;
+  const rod = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.35, 0.35), new THREE.MeshStandardMaterial({ color: 0xf4f6f7, roughness: 0.4 })); rod.position.x = 0.45 + 5.7;
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(11.4, 1.1, 0.12), rod.material); fin.position.x = rod.position.x;
+  const thumb = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.25, 32), rod.material); thumb.rotation.z = Math.PI / 2; thumb.position.x = 12;
+  plunger.add(seal, rod, fin, thumb); plunger.position.set(SYR_X0, SY, 0);
+  // clamp stand behind the beaker
+  const steel = new THREE.MeshStandardMaterial({ color: 0x59636e, roughness: 0.35, metalness: 0.7 });
+  const sbase = new THREE.Mesh(new THREE.BoxGeometry(8, 0.8, 5), steel); sbase.position.set(18, 0.4, -6.5); sbase.castShadow = true;
+  const srod = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 25, 16), steel); srod.position.set(18, 12.5, -6.5); srod.castShadow = true;
+  const boss = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), steel); boss.position.set(18, SY, -6.5);
+  const a0 = V3(18, SY, -6.5), a1 = V3(SYR_X0 + 10.6, SY, -0.9), ad = a1.clone().sub(a0);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, ad.length(), 12), steel);
+  arm.position.copy(a0).addScaledVector(ad, 0.5); arm.quaternion.setFromUnitVectors(V3(0, 1, 0), ad.clone().normalize());
+  const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.18, 10, 32), new THREE.MeshStandardMaterial({ color: 0xb0472f, roughness: 0.7 }));
+  jaw.rotation.y = Math.PI / 2; jaw.position.set(SYR_X0 + 10.6, SY, 0);
+  syringe.add(sbase, srod, boss, arm, jaw);
+}
+let shownVol = 0;
+function updateSyringe(dt) {
+  shownVol += (E.vol - shownVol) * Math.min(1, dt * 4);
+  plunger.position.x = SYR_X0 + shownVol * SYR_SCALE;
 }
 
 /* ---------- lamp ---------- */
@@ -433,10 +553,12 @@ canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointerc
 
 /* ---------- labels ---------- */
 const LABELS = [
-  { text: 'Lamp', at: () => V3(-shownD - 4.5, 12.5, 0), dx: -30, dy: -36 },
+  { text: 'Lamp', when: () => VIEW.current !== 'syringe', at: () => V3(-shownD - 4.5, 12.5, 0), dx: -30, dy: -36 },
   { text: 'Pondweed (Elodea)', at: () => V3(0.6, 4, 0.4), dx: 120, dy: 50 },
-  { text: 'Oxygen bubbles', at: () => V3(0.2, 11, 0), dx: 110, dy: -40, when: () => VIEW.current === 'close' && E.bubbles.length > 0 },
-  { text: () => `${E.d} cm`, cls: 'dist', at: () => V3(-shownD / 2, 0.5, RULER_Z - 1.2), dx: 0, dy: -26, line: false },
+  { text: 'Oxygen bubbles', at: () => V3(0.2, E.mode === 'syringe' ? 8.6 : 11, 0), dx: E.mode === 'syringe' ? -140 : 110, dy: E.mode === 'syringe' ? 30 : -40, when: () => VIEW.current === 'close' && E.bubbles.length > 0 },
+  { text: 'Gas syringe', at: () => V3(SYR_X0 + 7, SY + 0.8, 0), dx: 30, dy: -46, when: () => E.mode === 'syringe' && VIEW.current !== 'syringe' },
+  { text: 'Funnel', at: () => V3(1, FUNNEL_Y + 0.8, 0), dx: 110, dy: -34, when: () => E.mode === 'syringe' && VIEW.current === 'close' },
+  { text: () => `${E.d} cm`, cls: 'dist', when: () => VIEW.current !== 'syringe', at: () => V3(-shownD / 2, 0.5, RULER_Z - 1.2), dx: 0, dy: -26, line: false },
 ];
 const labelEls = LABELS.map(L => { const d = document.createElement('div'); d.className = 'label ' + (L.cls || ''); labelsEl.appendChild(d); return d; });
 const _v = V3();
@@ -460,8 +582,9 @@ function drawLabels() {
 /* ---------- camera views ---------- */
 const VIEW = { current: 'bench', from: null, to: null, t: 1 };
 const VIEWS = {
-  bench: () => ({ target: V3(-20, 5, 1), dist: 72, elev: 11, az: 6 }),
-  close: () => ({ target: V3(-3, 7.6, 0), dist: 41, elev: 7, az: -18 }),
+  bench: () => E.mode === 'syringe' ? { target: V3(-15, 8, 1), dist: 80, elev: 11, az: 6 } : { target: V3(-20, 5, 1), dist: 72, elev: 11, az: 6 },
+  syringe: () => ({ target: V3(SYR_X0 + 5.5, SY - 0.4, 0), dist: 21, elev: 5, az: 0 }),
+  close: () => E.mode === 'syringe' ? { target: V3(4, 13, 0), dist: 52, elev: 8, az: -12 } : { target: V3(-3, 7.6, 0), dist: 41, elev: 7, az: -18 },
 };
 function viewPose(name) {
   const v = VIEWS[name](), e = v.elev * Math.PI / 180, a = v.az * Math.PI / 180;
@@ -499,11 +622,13 @@ new ResizeObserver(resize).observe(stage);
 let last = performance.now(), clock = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
-  stepExperiment(dt);
+  const sdt = dt * E.speed;           // the experiment runs at the chosen speed; the camera and lamp do not
+  stepExperiment(sdt);
   updateLamp(dt);
+  updateSyringe(sdt);
   // the sprig sways very gently in the water
   weed.rotation.z = Math.sin(clock * 0.6) * 0.025; weed.rotation.x = Math.sin(clock * 0.45 + 1) * 0.02;
-  drawBubbles(dt);
+  drawBubbles(sdt);
   if (VIEW.t < 1 && VIEW.to) { VIEW.t = Math.min(1, VIEW.t + dt / 1.2); const k = ease(VIEW.t); camera.position.lerpVectors(VIEW.from.p, VIEW.to.p, k); controls.target.lerpVectors(VIEW.from.q, VIEW.to.q, k); }
   controls.update();
   renderer.render(scene, camera);
@@ -516,4 +641,4 @@ resize(); setView('bench', true);
 requestAnimationFrame(loop);
 
 // For automated checks only
-window.__pw = { E, setDistance, setView, camera, lamp, startExperiment, stopExperiment };
+window.__pw = { E, setMode, setSpeed, setPlot, setDistance, setView, camera, lamp, startExperiment, stopExperiment };
