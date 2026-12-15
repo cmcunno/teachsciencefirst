@@ -36,7 +36,7 @@ export default function App() {
     try {
       // Built-in resources that have been deleted from the site. Browsers keep their own
       // saved copy of the list, so these are removed from it here.
-      const RETIRED_IDS = new Set(['res-ks5-biology-concepts-tissue-fluid']);
+      const RETIRED_IDS = new Set(['res-ks5-biology-concepts-tissue-fluid', 'res-ks4-biology-simulations-meiosis']);
       const isExcluded = (r: any) =>
         RETIRED_IDS.has(r?.id) ||
         r?.id === 'res-ks4-physics-simulations-gm-tube' ||
