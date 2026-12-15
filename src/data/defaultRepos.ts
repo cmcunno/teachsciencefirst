@@ -208,13 +208,13 @@ export const INITIAL_REPOSITORIES: ScienceResource[] = [
     subject: 'Chemistry',
     category: 'Concepts',
     slug: 'atom_architect',
-    description: 'Interactive atomic builder: customize protons, neutrons, and electrons to synthesize atoms and isotopes across the periodic table up to Calcium (Z=20).',
+    description: 'Build atoms and ions in 3D from protons, neutrons and electrons (up to calcium), compare isotopes and work out relative atomic mass, watch electron shells fill, run the alpha scattering experiment, and step through the history of the atom.',
     url: '/resources/ks4/Chemistry/concepts/atom_architect/index.html',
     path: 'resources/ks4/Chemistry/concepts/atom_architect/index.html',
     fileName: 'index.html',
     isLocalRepo: true,
     isFavorite: true,
-    authorNotes: 'Builds understanding of electron shells (2,8,8), atomic number, and mass number.'
+    authorNotes: 'Covers AQA 4.1.1: atomic structure, mass number, isotopes, relative atomic mass, electronic structure (2,8,8), the alpha scattering experiment and the development of the model of the atom.'
   },
   {
     id: 'res-ks4-physics-concepts-internal-energy',

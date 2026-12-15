@@ -163,7 +163,7 @@
     "subject": "Chemistry",
     "category": "Concepts",
     "slug": "atom_architect",
-    "description": "Interactive atomic builder: protons, neutrons, electrons, isotopes, and electronic configuration up to element 20.",
+    "description": "Build atoms and ions in 3D from protons, neutrons and electrons (up to calcium), compare isotopes and work out relative atomic mass, watch electron shells fill, run the alpha scattering experiment, and step through the history of the atom.",
     "url": "/resources/ks4/Chemistry/concepts/atom_architect/index.html",
     "path": "resources/ks4/Chemistry/concepts/atom_architect/index.html",
     "fileName": "index.html"
