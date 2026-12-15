@@ -153,20 +153,20 @@ export const INITIAL_REPOSITORIES: ScienceResource[] = [
     authorNotes: 'Required practical plotting percentage change in mass against sucrose molarity.'
   },
   {
-    id: 'res-ks4-biology-simulations-meiosis',
-    title: 'Meiosis Live Animations & Chromosome Modelling',
+    id: 'res-ks4-biology-concepts-meiosis',
+    title: 'Meiosis & Variation',
     keyStage: 'KS4',
     stageLevel: 'KS4 / GCSE (Ages 14-16)',
     subject: 'Biology',
-    category: 'Simulations',
+    category: 'Concepts',
     slug: 'meiosis',
-    description: 'AQA Trilogy 4.6.1.2 Meiosis: live stage-by-stage continuous animation, DNA replication, two divisions into 4 genetically unique gametes, WS 1.2 interactive chromosome modelling, and fertilisation & mitosis.',
-    url: '/resources/ks4/Biology/simulations/meiosis/index.html',
-    path: 'resources/ks4/Biology/simulations/meiosis/index.html',
+    description: 'Step-by-step 3D animations: chromosomes appear and are copied in the cell cycle, a karyotype of 23 pairs from two gametes, meiosis halving the chromosome number, independent assortment and crossing over as the causes of variation, and fertilisation restoring the full number before mitosis and differentiation.',
+    url: '/resources/ks4/Biology/concepts/meiosis/index.html',
+    path: 'resources/ks4/Biology/concepts/meiosis/index.html',
     fileName: 'index.html',
     isLocalRepo: true,
     isFavorite: true,
-    authorNotes: 'Official AQA Trilogy 4.6.1.2 specification: halves chromosomes in gametes, fertilisation restores full number. Includes WS 1.2 chromosome modelling.'
+    authorNotes: 'AQA GCSE 4.6.1.2 Meiosis and WS 1.2 (modelling chromosomes). Six tabs, each a short guided sequence (Next / Back or the arrow keys). Use Focus to open the animation on its own, ¼× and ½× to slow it down, and P to pause. Meiosis is modelled with 2 pairs of chromosomes so it stays clear; the text gives the human numbers. Stage names are not used, as the spec does not require them.'
   },
   {
     id: 'res-ks4-biology-simulations-pondweed',
